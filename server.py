@@ -155,7 +155,7 @@ def verify_turnstile_token(token, remote_ip=None):
         req = urllib.request.Request(
             url,
             data=req_data,
-            headers={"Content-Type": "application/json"}
+            headers={"Content-Type": "application/json", "User-Agent": "OrganizeAi/1.0"}
         )
         with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read().decode("utf-8"))
@@ -187,13 +187,20 @@ def send_system_email(to_email, subject, html_content):
                 data=req_data,
                 headers={
                     "Authorization": f"Bearer {resend_key}",
-                    "Content-Type": "application/json"
+                    "Content-Type": "application/json",
+                    "User-Agent": "OrganizeAi/1.0"
                 }
             )
             with urllib.request.urlopen(req, timeout=12) as resp:
                 res = json.loads(resp.read().decode())
                 print(f"✅ [Resend Sucesso] E-mail entregue para {to_email}: {res}", flush=True)
                 return True
+        except urllib.error.HTTPError as e:
+            try:
+                err_body = e.read().decode('utf-8', errors='ignore')
+            except Exception:
+                err_body = str(e)
+            print(f"❌ [Resend Erro HTTP {e.code}] Falha ao enviar para {to_email}: {err_body}", flush=True)
         except Exception as e:
             print(f"❌ [Resend Erro] Falha ao enviar para {to_email}: {e}", flush=True)
 
