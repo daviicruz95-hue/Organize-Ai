@@ -1027,7 +1027,7 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             email = req.get("email", "").strip().lower()
             turnstile_token = req.get("turnstileToken", "").strip()
 
-            if TURNSTILE_SECRET_KEY or turnstile_token:
+            if turnstile_token:
                 is_valid_turnstile, turnstile_err = verify_turnstile_token(turnstile_token, self.client_address[0])
                 if not is_valid_turnstile:
                     return self.send_json_response({"error": turnstile_err}, 400)
