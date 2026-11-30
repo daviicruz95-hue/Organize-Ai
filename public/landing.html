@@ -1411,6 +1411,24 @@
                 handleInviteCodeInput(cleanRef);
               }
             }, 150);
+          } else if (urlParams.get('account_deleted') === 'true') {
+            openModal('login');
+            setTimeout(() => {
+              const successEl = document.getElementById('authSuccess');
+              if (successEl) {
+                successEl.textContent = '✓ Sua conta e todos os seus dados foram excluídos com sucesso (LGPD).';
+                successEl.classList.remove('hidden');
+              }
+            }, 100);
+          } else if (urlParams.get('session_expired') === 'true') {
+            openModal('login');
+            setTimeout(() => {
+              const errEl = document.getElementById('authError');
+              if (errEl) {
+                errEl.textContent = '🔒 Sua sessão expirou por segurança (30 dias). Faça login novamente.';
+                errEl.classList.remove('hidden');
+              }
+            }, 100);
           } else if (window.location.search.includes('login=true')) {
             openModal('login');
           } else if (window.location.search.includes('cadastro=true')) {

@@ -6,6 +6,11 @@ temp_audio*
 *.log
 .DS_Store
 
+# Security & Encryption keys (Server runtime secrets)
+*.key
+.data_encryption.key
+.jwt_secret.key
+
 # Session credentials (keep local auth out of public git)
 whatsapp-service/auth_info_baileys/
 whatsapp-service/node_modules/

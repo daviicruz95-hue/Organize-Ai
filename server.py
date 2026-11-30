@@ -11,10 +11,17 @@ import hashlib
 import hmac
 import urllib.request
 import urllib.parse
+import base64
 from datetime import datetime
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+
+try:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    HAS_AESGCM = True
+except ImportError:
+    HAS_AESGCM = False
 
 PORT = int(os.environ.get("PORT", 5050))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -98,6 +105,102 @@ def verify_password(stored_password: str, provided_password: str) -> bool:
     else:
         # Fallback para contas legadas em texto puro (migração automática no login)
         return hmac.compare_digest(stored_str, provided_str)
+
+# -------------------------------------------------------------
+# SEGURANÇA TOP DE LINHA: TOKENS JWT COM EXPIRAÇÃO & ROTAÇÃO
+# -------------------------------------------------------------
+def b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b'=').decode('ascii')
+
+def b64url_decode(data: str) -> bytes:
+    padding = '=' * (4 - (len(data) % 4)) if len(data) % 4 != 0 else ''
+    return base64.urlsafe_b64decode((data + padding).encode('ascii'))
+
+JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY")
+if not JWT_SECRET_KEY:
+    jwt_key_file = os.path.join(DATA_DIR, ".jwt_secret.key")
+    if os.path.exists(jwt_key_file):
+        try:
+            with open(jwt_key_file, "r", encoding="utf-8") as f:
+                JWT_SECRET_KEY = f.read().strip()
+        except Exception:
+            pass
+    if not JWT_SECRET_KEY:
+        JWT_SECRET_KEY = secrets.token_hex(32)
+        try:
+            with open(jwt_key_file, "w", encoding="utf-8") as f:
+                f.write(JWT_SECRET_KEY)
+        except Exception:
+            pass
+
+def create_jwt_token(user_id: str, email: str, role: str = "user", expires_in_days: int = 15) -> str:
+    """Gera um JSON Web Token (JWT) assinado com HMAC-SHA256 e expiração."""
+    header = {"alg": "HS256", "typ": "JWT"}
+    now = int(time.time())
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "role": role,
+        "iat": now,
+        "exp": now + (expires_in_days * 86400)
+    }
+    header_b64 = b64url_encode(json.dumps(header, separators=(',', ':')).encode('utf-8'))
+    payload_b64 = b64url_encode(json.dumps(payload, separators=(',', ':')).encode('utf-8'))
+    signing_input = f"{header_b64}.{payload_b64}".encode('ascii')
+    sig = hmac.new(JWT_SECRET_KEY.encode('utf-8'), signing_input, hashlib.sha256).digest()
+    sig_b64 = b64url_encode(sig)
+    return f"{header_b64}.{payload_b64}.{sig_b64}"
+
+def verify_jwt_token(token: str) -> tuple[bool, dict]:
+    """Valida a assinatura criptográfica e a expiração do token JWT."""
+    if not token or not isinstance(token, str) or token.count('.') != 2:
+        return False, {"error": "Token inválido ou mal formatado"}
+    try:
+        parts = token.split('.')
+        header_b64, payload_b64, sig_b64 = parts
+        signing_input = f"{header_b64}.{payload_b64}".encode('ascii')
+        expected_sig = hmac.new(JWT_SECRET_KEY.encode('utf-8'), signing_input, hashlib.sha256).digest()
+        provided_sig = b64url_decode(sig_b64)
+        if not hmac.compare_digest(expected_sig, provided_sig):
+            return False, {"error": "Assinatura do token inválida"}
+        payload = json.loads(b64url_decode(payload_b64).decode('utf-8'))
+        exp = payload.get("exp", 0)
+        if time.time() > exp:
+            return False, {"error": "Sessão expirada por segurança. Faça login novamente.", "expired": True}
+        return True, payload
+    except Exception as e:
+        return False, {"error": f"Falha na validação do token: {e}"}
+
+# -------------------------------------------------------------
+# SEGURANÇA TOP DE LINHA: CRIPTOGRAFIA AES-256-GCM EM REPOUSO
+# -------------------------------------------------------------
+DATA_ENCRYPTION_KEY_HEX = os.environ.get("DATA_ENCRYPTION_KEY")
+if not DATA_ENCRYPTION_KEY_HEX:
+    enc_key_file = os.path.join(DATA_DIR, ".data_encryption.key")
+    if os.path.exists(enc_key_file):
+        try:
+            with open(enc_key_file, "r", encoding="utf-8") as f:
+                DATA_ENCRYPTION_KEY_HEX = f.read().strip()
+        except Exception:
+            pass
+    if not DATA_ENCRYPTION_KEY_HEX:
+        DATA_ENCRYPTION_KEY_HEX = secrets.token_hex(32) # 256 bits
+        try:
+            with open(enc_key_file, "w", encoding="utf-8") as f:
+                f.write(DATA_ENCRYPTION_KEY_HEX)
+        except Exception:
+            pass
+
+def get_aes_gcm():
+    """Retorna a instância do cifrador AES-256-GCM se disponível."""
+    if not HAS_AESGCM:
+        return None
+    try:
+        key_bytes = bytes.fromhex(DATA_ENCRYPTION_KEY_HEX[:64])
+        return AESGCM(key_bytes)
+    except Exception as e:
+        print(f"⚠️ [Crypto] Erro ao instanciar AES-256-GCM: {e}", flush=True)
+        return None
 
 MASTER_USER_ID = "user-davi"
 
@@ -828,13 +931,28 @@ def load_data(user_id=MASTER_USER_ID):
         return blank
     try:
         with open(file_path, "r", encoding="utf-8") as f:
-            d = json.load(f)
-            if reconcile_data(d):
-                save_data(d, user_id)
-            ensure_cadernos(d, u_name)
-            ensure_future_months(d, user_id=user_id, months_ahead=2)
-            return d
-    except Exception:
+            raw = json.load(f)
+
+        # Se os dados estiverem criptografados em repouso com AES-256-GCM
+        if isinstance(raw, dict) and raw.get("_encrypted") is True:
+            aes = get_aes_gcm()
+            if aes:
+                nonce = base64.b64decode(raw["nonce"])
+                ciphertext = base64.b64decode(raw["data"])
+                decrypted_bytes = aes.decrypt(nonce, ciphertext, None)
+                d = json.loads(decrypted_bytes.decode('utf-8'))
+            else:
+                d = raw
+        else:
+            d = raw
+
+        if reconcile_data(d):
+            save_data(d, user_id)
+        ensure_cadernos(d, u_name)
+        ensure_future_months(d, user_id=user_id, months_ahead=2)
+        return d
+    except Exception as e:
+        print(f"⚠️ [Data] Erro ao carregar dados do usuário {user_id}: {e}", flush=True)
         d = {"activeMonth": "2026-11", "months": [], "futureInstallments": [], "savingsGoal": {}}
         ensure_cadernos(d, u_name)
         ensure_future_months(d, user_id=user_id, months_ahead=2)
@@ -842,6 +960,25 @@ def load_data(user_id=MASTER_USER_ID):
 
 def save_data(data, user_id=MASTER_USER_ID):
     file_path = get_user_file_path(user_id)
+    aes = get_aes_gcm()
+    if aes:
+        try:
+            raw_bytes = json.dumps(data, ensure_ascii=False).encode('utf-8')
+            nonce = os.urandom(12)
+            ciphertext = aes.encrypt(nonce, raw_bytes, None)
+            envelope = {
+                "_encrypted": True,
+                "_cipher": "AES-256-GCM",
+                "nonce": base64.b64encode(nonce).decode('ascii'),
+                "data": base64.b64encode(ciphertext).decode('ascii'),
+                "updated_at": datetime.now().isoformat()
+            }
+            with open(file_path, "w", encoding="utf-8") as f:
+                json.dump(envelope, f, ensure_ascii=False, indent=2)
+            return
+        except Exception as e:
+            print(f"⚠️ [Crypto] Erro ao criptografar dados no disco: {e}", flush=True)
+
     with open(file_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
@@ -927,11 +1064,32 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
         super().__init__(*args, directory=PUBLIC_DIR, **kwargs)
 
     def get_user_id(self, req=None):
+        # 1. Checa token JWT no cabeçalho Authorization ou X-Auth-Token
+        auth_header = self.headers.get("Authorization") or self.headers.get("X-Auth-Token")
+        raw_token = None
+        if auth_header:
+            if auth_header.startswith("Bearer "):
+                raw_token = auth_header[7:].strip()
+            else:
+                raw_token = auth_header.strip()
+        elif req and isinstance(req, dict) and req.get("token"):
+            raw_token = str(req["token"]).strip()
+        elif hasattr(self, 'path') and 'token=' in self.path:
+            m = re.search(r'[?&]token=([^&]+)', self.path)
+            if m:
+                raw_token = urllib.parse.unquote(m.group(1)).strip()
+
+        if raw_token and raw_token.count('.') == 2:
+            is_valid, payload = verify_jwt_token(raw_token)
+            if is_valid and payload.get("sub"):
+                return payload["sub"]
+
+        # 2. Fallbacks de compatibilidade
         uid = self.headers.get("X-User-Id")
         if uid:
             return uid
         if hasattr(self, 'path') and 'userId=' in self.path:
-            m = re.search(r'userId=([^&]+)', self.path)
+            m = re.search(r'[?&]userId=([^&]+)', self.path)
             if m:
                 return m.group(1)
         if req and isinstance(req, dict) and req.get("userId"):
@@ -944,10 +1102,42 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
 
         if clean_path == "/api/data":
             self.send_json_response(load_data(user_id))
+        elif clean_path == "/api/data/export":
+            users = get_users()
+            user = next((u for u in users if u["id"] == user_id), None)
+            if not user:
+                user = {"id": user_id, "name": "Usuário"}
+
+            data = load_data(user_id)
+            export_payload = {
+                "platform": "Organize Aí",
+                "version": "1.0",
+                "exported_at": datetime.now().isoformat(),
+                "compliance": "LGPD - Lei Geral de Proteção de Dados (Art. 18 - Portabilidade e Acesso)",
+                "user": sanitize_user(user, users),
+                "financial_data": data
+            }
+            content = json.dumps(export_payload, ensure_ascii=False, indent=2).encode('utf-8')
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", f"attachment; filename=\"organize_ai_backup_{user_id}.json\"")
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(content)
+            return
         elif clean_path == "/api/analysis":
             data = load_data(user_id)
             self.send_json_response(self.generate_analysis(data))
         elif clean_path == "/api/auth/me":
+            auth_header = self.headers.get("Authorization") or self.headers.get("X-Auth-Token")
+            if auth_header:
+                raw = auth_header[7:].strip() if auth_header.startswith("Bearer ") else auth_header.strip()
+                if raw.count('.') == 2:
+                    is_valid, payload = verify_jwt_token(raw)
+                    if not is_valid:
+                        return self.send_json_response({"error": payload.get("error", "Sessão inválida"), "sessionExpired": True}, 401)
+                    user_id = payload.get("sub")
             users = get_users()
             user = next((u for u in users if u["id"] == user_id), None)
             if not user:
@@ -1265,10 +1455,13 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             # Dispara e-mail de boas-vindas com código de convite do usuário
             send_welcome_email(user["email"], user.get("name", "Usuário"), user.get("referralCode"))
 
+            # Gera token JWT seguro com expiração de 30 dias
+            token = create_jwt_token(user["id"], user.get("email"), user.get("role", "user"), expires_in_days=30)
+
             return self.send_json_response({
                 "success": True,
                 "user": sanitize_user(user, users),
-                "token": user["id"],
+                "token": token,
                 "message": "Conta confirmada e ativada com sucesso!"
             })
 
@@ -1431,7 +1624,8 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                     "email": user["email"]
                 }, 403)
 
-            return self.send_json_response({"success": True, "user": sanitize_user(user, users), "token": user["id"]})
+            token = create_jwt_token(user["id"], user.get("email"), user.get("role", "user"), expires_in_days=30)
+            return self.send_json_response({"success": True, "user": sanitize_user(user, users), "token": token})
 
         elif self.path == "/api/auth/pair":
             user_id = self.get_user_id(req)
@@ -1553,6 +1747,44 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             return self.send_json_response({
                 "success": True,
                 "message": "Parabéns! Você está na Lista de Espera VIP do Organize Aí. Avisaremos assim que um novo lote de vagas for liberado."
+            })
+
+        elif self.path == "/api/auth/delete-account":
+            user_id = self.get_user_id(req)
+            current_password = req.get("currentPassword", "").strip()
+
+            if not current_password:
+                return self.send_json_response({"error": "Para excluir sua conta definitivamente, informe sua senha atual."}, 400)
+
+            users = get_users()
+            user = next((u for u in users if u.get("id") == user_id), None)
+            if not user:
+                return self.send_json_response({"error": "Usuário não encontrado."}, 404)
+
+            # Segurança: Master/Admin não pode se auto-excluir
+            if is_admin_user(user):
+                return self.send_json_response({"error": "A conta administradora principal não pode ser excluída por segurança."}, 403)
+
+            if not verify_password(user.get("password"), current_password):
+                return self.send_json_response({"error": "A senha informada está incorreta. Exclusão cancelada."}, 400)
+
+            # 1. Apaga arquivo de dados financeiros do usuário do disco
+            user_data_path = get_user_file_path(user_id)
+            if os.path.exists(user_data_path) and os.path.isfile(user_data_path) and user_data_path != DATA_FILE:
+                try:
+                    os.remove(user_data_path)
+                except Exception as e:
+                    print(f"⚠️ [Delete] Erro ao remover arquivo de dados {user_data_path}: {e}", flush=True)
+
+            # 2. Remove da lista de usuários
+            users = [u for u in users if u.get("id") != user_id]
+            save_users(users)
+
+            print(f"🗑️ [LGPD Exclusão] Conta do usuário {user.get('email')} (ID {user_id}) foi excluída permanentemente.", flush=True)
+
+            return self.send_json_response({
+                "success": True,
+                "message": "Sua conta e todos os seus dados foram excluídos definitivamente com sucesso."
             })
 
         # NORMAL DATA OPERATIONS (TIED TO USER_ID)

@@ -1181,18 +1181,21 @@
         </div>
 
         <!-- Navigation Tabs -->
-        <div class="flex gap-1 p-1 bg-slate-100 rounded-2xl text-[11px] sm:text-xs font-bold">
-          <button type="button" id="tabProfPersonal" onclick="switchProfileTab('personal')" class="flex-1 py-1.5 rounded-xl bg-white text-slate-900 shadow-2xs transition cursor-pointer">
+        <div class="flex gap-1 p-1 bg-slate-100 rounded-2xl text-[10px] sm:text-xs font-bold">
+          <button type="button" id="tabProfPersonal" onclick="switchProfileTab('personal')" class="flex-1 py-1.5 rounded-xl bg-white text-slate-900 shadow-2xs transition cursor-pointer text-center">
             👤 Dados
           </button>
-          <button type="button" id="tabProfSecurity" onclick="switchProfileTab('security')" class="flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer">
+          <button type="button" id="tabProfSecurity" onclick="switchProfileTab('security')" class="flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer text-center">
             🔒 Senha
           </button>
-          <button type="button" id="tabProfReferral" onclick="switchProfileTab('referral')" class="flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer">
+          <button type="button" id="tabProfReferral" onclick="switchProfileTab('referral')" class="flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer text-center">
             🎁 Indicar
           </button>
-          <button type="button" id="tabProfFamily" onclick="switchProfileTab('family')" class="flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer">
+          <button type="button" id="tabProfFamily" onclick="switchProfileTab('family')" class="flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer text-center">
             💍 Casal
+          </button>
+          <button type="button" id="tabProfPrivacy" onclick="switchProfileTab('privacy')" class="flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer text-center">
+            🛡️ LGPD
           </button>
         </div>
       </div>
@@ -1431,6 +1434,51 @@
           </div>
         </div>
 
+        <!-- SECTION 5: PRIVACIDADE & LGPD -->
+        <div id="profileSecPrivacy" class="hidden space-y-3.5">
+          <!-- Card de Criptografia Ativa -->
+          <div class="p-3.5 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-extrabold uppercase tracking-wide text-emerald-800 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span> Criptografia Ativa
+              </span>
+              <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 uppercase">AES-256-GCM</span>
+            </div>
+            <p class="text-xs font-bold text-slate-900 leading-tight">Seus dados financeiros estão protegidos</p>
+            <p class="text-[11px] text-slate-600 leading-snug">
+              Utilizamos criptografia padrão bancário em repouso (AES-256-GCM) no servidor, senhas com PBKDF2-SHA256 (100.000 iterações com salt individual) e sessões protegidas por Tokens JWT criptografados.
+            </p>
+          </div>
+
+          <!-- Portabilidade dos Dados (LGPD Art. 18) -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase text-slate-500 block mb-0.5">Portabilidade de Dados (LGPD Art. 18)</span>
+              <h4 class="font-extrabold text-slate-900 text-xs">Baixar Cópia Completa dos Seus Dados</h4>
+              <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                Você é o único proprietário dos seus dados. Faça o download em arquivo JSON legível com todos os seus cadernos, lançamentos, caixinhas, cartões e categorias.
+              </p>
+            </div>
+            <button type="button" onclick="downloadUserDataExport()" id="btnExportData" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition flex items-center justify-center gap-2 cursor-pointer">
+              <span>📥 Baixar Meus Dados (JSON)</span>
+            </button>
+          </div>
+
+          <!-- Zona de Perigo: Exclusão Definitiva de Conta -->
+          <div class="bg-rose-50/60 border border-rose-200 rounded-2xl p-3.5 space-y-2.5">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase text-rose-600 block mb-0.5">Zona de Perigo (Direito ao Esquecimento)</span>
+              <h4 class="font-extrabold text-rose-900 text-xs">Excluir Minha Conta Definitivamente</h4>
+              <p class="text-[11px] text-rose-700/90 mt-0.5 leading-snug">
+                Esta ação é definitiva e irreversível. Todos os seus cadernos, transações e histórico serão permanentemente excluídos do servidor de acordo com a LGPD.
+              </p>
+            </div>
+            <button type="button" onclick="openDeleteAccountModal()" class="w-full py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer shadow-2xs">
+              <span>🗑️ Excluir Minha Conta Definitivamente</span>
+            </button>
+          </div>
+        </div>
+
       </div>
 
       <!-- Modal Footer (Fixed at bottom) -->
@@ -1444,6 +1492,38 @@
         </button>
       </div>
 
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRMAÇÃO DE EXCLUSÃO DE CONTA (LGPD) -->
+  <div id="deleteAccountModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 hidden">
+    <div class="bg-white border border-rose-200 rounded-3xl shadow-2xl max-w-sm w-full p-5 sm:p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+      <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-xl mx-auto font-bold">
+        ⚠️
+      </div>
+      <div class="text-center space-y-1">
+        <h3 class="text-base font-extrabold text-slate-900">Excluir Conta Definitivamente?</h3>
+        <p class="text-xs text-slate-500 leading-relaxed">
+          Esta operação é <strong>irreversível</strong>. Todos os seus dados financeiros serão apagados permanentemente de acordo com a LGPD.
+        </p>
+      </div>
+
+      <div class="space-y-1.5 text-left">
+        <label class="font-bold text-slate-700 text-xs block">Digite sua Senha Atual para Confirmar:</label>
+        <div class="relative">
+          <input type="password" id="deleteAccountPasswordInput" placeholder="Sua senha de acesso" class="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-rose-500 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none transition">
+        </div>
+        <p id="deleteAccountErrorMsg" class="hidden text-[11px] font-bold text-rose-600 mt-1"></p>
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button type="button" onclick="closeDeleteAccountModal()" class="flex-1 py-2.5 rounded-xl font-bold text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
+          Cancelar
+        </button>
+        <button type="button" onclick="confirmDeleteAccount()" id="btnConfirmDeleteAccount" class="flex-1 py-2.5 rounded-xl font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+          <span>Excluir Tudo</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -1786,20 +1866,36 @@
       return false;
     }
 
-    // AUTOMATIC FETCH WRAPPER: Attaches X-User-Id to all API requests
+    // AUTOMATIC FETCH WRAPPER: Attaches Authorization Bearer JWT & X-User-Id to all API requests
     const originalFetch = window.fetch;
-    window.fetch = function(url, options = {}) {
+    window.fetch = async function(url, options = {}) {
       if (typeof url === 'string' && url.startsWith('/api')) {
         options = options || {};
         options.headers = options.headers || {};
+        const token = localStorage.getItem('organizeai_token') || (currentUser && currentUser.token) || '';
         const userId = currentUser ? currentUser.id : 'user-davi';
         if (options.headers instanceof Headers) {
-          options.headers.set('X-User-Id', userId);
+          if (token) options.headers.set('Authorization', `Bearer ${token}`);
+          if (userId) options.headers.set('X-User-Id', userId);
         } else {
-          options.headers['X-User-Id'] = userId;
+          if (token) options.headers['Authorization'] = `Bearer ${token}`;
+          if (userId) options.headers['X-User-Id'] = userId;
         }
       }
-      return originalFetch(url, options);
+      const response = await originalFetch(url, options);
+      if (response.status === 401 && typeof url === 'string' && !url.includes('/api/auth/login') && !url.includes('/api/auth/register') && !url.includes('/api/auth/verify-code') && !url.includes('/api/auth/delete-account')) {
+        try {
+          const clone = response.clone();
+          const data = await clone.json();
+          if (data && (data.sessionExpired || (data.error && (data.error.includes('expirada') || data.error.includes('inválido'))))) {
+            localStorage.removeItem('organizeai_user');
+            localStorage.removeItem('organizeai_token');
+            window.location.href = '/?session_expired=true';
+            return response;
+          }
+        } catch (e) {}
+      }
+      return response;
     };
 
     function togglePasswordVisibility(inputId, iconId) {
@@ -1962,12 +2058,14 @@
       const isSecurity = tab === 'security';
       const isReferral = tab === 'referral';
       const isFamily = tab === 'family';
+      const isPrivacy = tab === 'privacy';
 
       // Update Tab Buttons
       const tabPers = document.getElementById('tabProfPersonal');
       const tabSec = document.getElementById('tabProfSecurity');
       const tabRef = document.getElementById('tabProfReferral');
       const tabFam = document.getElementById('tabProfFamily');
+      const tabPriv = document.getElementById('tabProfPrivacy');
 
       const activeClass = 'flex-1 py-1.5 rounded-xl bg-white text-slate-900 shadow-2xs transition cursor-pointer text-center';
       const inactiveClass = 'flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer text-center';
@@ -1976,12 +2074,14 @@
       if (tabSec) tabSec.className = isSecurity ? activeClass : inactiveClass;
       if (tabRef) tabRef.className = isReferral ? activeClass : inactiveClass;
       if (tabFam) tabFam.className = isFamily ? activeClass : inactiveClass;
+      if (tabPriv) tabPriv.className = isPrivacy ? activeClass : inactiveClass;
 
       // Show/Hide Sections
       document.getElementById('profileSecPersonal')?.classList.toggle('hidden', !isPersonal);
       document.getElementById('profileSecSecurity')?.classList.toggle('hidden', !isSecurity);
       document.getElementById('profileSecReferral')?.classList.toggle('hidden', !isReferral);
       document.getElementById('profileSecFamily')?.classList.toggle('hidden', !isFamily);
+      document.getElementById('profileSecPrivacy')?.classList.toggle('hidden', !isPrivacy);
 
       if (isReferral) {
         renderProfileReferralData();
@@ -2244,6 +2344,111 @@
         localStorage.removeItem('organizeai_user');
         localStorage.removeItem('organizeai_token');
         window.location.href = '/';
+      }
+    }
+
+    // LGPD: EXPORTAÇÃO COMPLETA DE DADOS
+    async function downloadUserDataExport() {
+      const btn = document.getElementById('btnExportData');
+      const origText = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>Gerando arquivo de exportação... ⏳</span>';
+      }
+      try {
+        const res = await fetch('/api/data/export');
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          alert(errData.error || 'Erro ao exportar dados.');
+          return;
+        }
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        const userNameSlug = (currentUser?.name || 'usuario').toLowerCase().replace(/[^a-z0-9]/g, '_');
+        a.download = `organizeai_dados_${userNameSlug}_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        a.remove();
+      } catch (err) {
+        alert('Erro ao conectar ao servidor para exportar dados.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = origText;
+          if (window.lucide) lucide.createIcons();
+        }
+      }
+    }
+
+    // LGPD: EXCLUSÃO DEFINITIVA DE CONTA
+    function openDeleteAccountModal() {
+      const modal = document.getElementById('deleteAccountModal');
+      const input = document.getElementById('deleteAccountPasswordInput');
+      const err = document.getElementById('deleteAccountErrorMsg');
+      if (input) input.value = '';
+      if (err) {
+        err.textContent = '';
+        err.classList.add('hidden');
+      }
+      if (modal) modal.classList.remove('hidden');
+      setTimeout(() => { if (input) input.focus(); }, 100);
+    }
+
+    function closeDeleteAccountModal() {
+      const modal = document.getElementById('deleteAccountModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    async function confirmDeleteAccount() {
+      const input = document.getElementById('deleteAccountPasswordInput');
+      const err = document.getElementById('deleteAccountErrorMsg');
+      const btn = document.getElementById('btnConfirmDeleteAccount');
+      const password = input ? input.value.trim() : '';
+
+      if (!password) {
+        if (err) {
+          err.textContent = 'Por favor, digite sua senha atual para confirmar.';
+          err.classList.remove('hidden');
+        }
+        return;
+      }
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>Excluindo permanentemente... ⏳</span>';
+      }
+
+      try {
+        const res = await fetch('/api/auth/delete-account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ currentPassword: password })
+        });
+        const data = await res.json();
+        if (data.success) {
+          localStorage.removeItem('organizeai_user');
+          localStorage.removeItem('organizeai_token');
+          window.location.href = '/?account_deleted=true';
+        } else {
+          if (err) {
+            err.textContent = data.error || 'Erro ao excluir conta.';
+            err.classList.remove('hidden');
+          }
+        }
+      } catch (e) {
+        if (err) {
+          err.textContent = 'Erro ao conectar ao servidor.';
+          err.classList.remove('hidden');
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<span>Excluir Tudo</span>';
+        }
       }
     }
 

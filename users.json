@@ -5,9 +5,11 @@
       "name": "Davi & Nathalie",
       "email": "davi@organizeai.com",
       "password": "123",
-      "role": "family",
+      "role": "master",
       "avatar": "",
-      "familyId": "fam-davi-nathalie"
+      "familyId": "fam-davi-nathalie",
+      "referralCode": "DAVI303",
+      "invitesLimit": 999999
     },
     {
       "id": "usr-1794073215410",
@@ -15,7 +17,9 @@
       "email": "amigo@teste.com",
       "password": "123",
       "role": "user",
-      "avatar": ""
+      "avatar": "",
+      "referralCode": "AMIG127",
+      "invitesLimit": 3
     },
     {
       "id": "usr-1794082443334",
@@ -24,7 +28,9 @@
       "password": "216792",
       "role": "family",
       "avatar": "",
-      "familyId": "fam-davi-nathalie"
+      "familyId": "fam-davi-nathalie",
+      "referralCode": "DAVI397",
+      "invitesLimit": 3
     },
     {
       "id": "usr-1794093755482",
@@ -33,16 +39,20 @@
       "password": "Tomate149",
       "role": "family",
       "avatar": "",
-      "familyId": "fam-davi-nathalie"
+      "familyId": "fam-davi-nathalie",
+      "referralCode": "NATH133",
+      "invitesLimit": 3
     },
     {
       "id": "usr-1794097408425",
       "name": "Davi Cruz",
       "email": "daviicruz95@gmail.com",
       "password": "216792",
-      "role": "family",
+      "role": "master",
       "avatar": "",
-      "familyId": "fam-davi-nathalie"
+      "familyId": "fam-davi-nathalie",
+      "referralCode": "DAVI578",
+      "invitesLimit": 999999
     },
     {
       "id": "usr-nathalie-dot",
@@ -51,7 +61,9 @@
       "password": "Tomate149",
       "familyId": "fam-davi-nathalie",
       "role": "family",
-      "avatar": ""
+      "avatar": "",
+      "referralCode": "NATH144",
+      "invitesLimit": 3
     },
     {
       "id": "usr-1794280484015",
@@ -59,7 +71,9 @@
       "email": "leandromellopp@gmail.com",
       "password": "Davihacker",
       "role": "user",
-      "avatar": ""
+      "avatar": "",
+      "referralCode": "LEAN357",
+      "invitesLimit": 3
     }
   ]
 }
