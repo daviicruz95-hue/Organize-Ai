@@ -99,7 +99,7 @@ def verify_password(stored_password: str, provided_password: str) -> bool:
         # Fallback para contas legadas em texto puro (migração automática no login)
         return hmac.compare_digest(stored_str, provided_str)
 
-def sanitize_user(user: dict) -> dict:
+def sanitize_user(user: dict, users_list: list = None) -> dict:
     """Retorna uma cópia do usuário sem dados confidenciais (senha, códigos, etc.)."""
     if not user:
         return {}
@@ -109,6 +109,10 @@ def sanitize_user(user: dict) -> dict:
     safe.pop("verification_expires", None)
     safe.pop("reset_code", None)
     safe.pop("reset_expires", None)
+    if users_list is not None and "id" in safe:
+        safe["referralCount"] = sum(1 for u in users_list if u.get("referredBy") == safe["id"])
+    elif "referralCount" not in safe:
+        safe["referralCount"] = 0
     return safe
 
 def validate_strong_password(password):
@@ -326,28 +330,87 @@ def send_password_reset_code_email(email, name, code):
     """
     return send_system_email(email, subject, html)
 
-def send_welcome_email(email, name):
-    subject = "🎉 Bem-vindo ao Organize Aí! Sua conta está ativada"
+def send_welcome_email(email, name, referral_code=None):
+    subject = f"🎉 Bem-vindo ao Organize Aí, {name}! Como começar suas finanças"
+    ref_block = ""
+    if referral_code:
+        ref_link = f"https://apporganizeai.com.br?ref={referral_code}"
+        ref_block = f"""
+          <!-- Referral Invite Card -->
+          <div style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%); border: 1px solid #bbf7d0; border-radius: 16px; padding: 18px 20px; margin: 24px 0; text-align: left;">
+            <div style="margin-bottom: 8px;">
+              <span style="font-size: 20px; vertical-align: middle;">🎁</span>
+              <strong style="color: #166534; font-size: 14px; vertical-align: middle; margin-left: 6px;">Convide amigos para o Organize Aí</strong>
+            </div>
+            <p style="font-size: 12px; color: #15803d; line-height: 1.5; margin: 0 0 12px 0;">
+              Compartilhe seu código ou link exclusivo com amigos para ajudá-los a organizar a casa e as finanças juntos:
+            </p>
+            <div style="background: #ffffff; border: 1px dashed #86efac; border-radius: 10px; padding: 10px 14px; display: inline-block;">
+              <span style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase;">Seu Código:</span>
+              <span style="font-size: 16px; font-weight: 800; color: #166534; letter-spacing: 2px; margin-left: 6px; font-family: monospace;">{referral_code}</span>
+            </div>
+            <p style="margin: 12px 0 0 0; font-size: 11px; color: #15803d;">
+              Link direto: <a href="{ref_link}" style="color: #166534; font-weight: 700; word-break: break-all;">{ref_link}</a>
+            </p>
+          </div>
+        """
+
     html = f"""
     <!DOCTYPE html>
     <html>
     <head><meta charset="utf-8"></head>
     <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b; margin: 0;">
-      <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-        <div style="background: #18191D; padding: 26px 24px; text-align: center; color: #ffffff;">
-          <h1 style="margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.5px;">Organize Aí</h1>
-          <p style="margin: 4px 0 0 0; font-size: 13px; color: #94a3b8;">Finanças Pessoais & Inteligência de Gastos</p>
+      <div style="max-width: 540px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+        <div style="background: #18191D; padding: 28px 24px; text-align: center; color: #ffffff;">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">Organize Aí</h1>
+          <p style="margin: 4px 0 0 0; font-size: 13px; color: #94a3b8;">Finanças Pessoais, Clareza e Tranquilidade</p>
         </div>
-        <div style="padding: 30px 26px;">
-          <h2 style="font-size: 18px; font-weight: 700; margin-top: 0; color: #0f172a;">Parabéns, {name}! 🎉</h2>
+        <div style="padding: 32px 28px;">
+          <h2 style="font-size: 19px; font-weight: 800; margin-top: 0; color: #0f172a;">Muito feliz em ter você conosco, {name}! 🎉</h2>
+          
           <p style="font-size: 14px; line-height: 1.6; color: #334155;">
-            Sua conta no <strong>Organize Aí</strong> foi confirmada e ativada com sucesso!
+            O <strong>Organize Aí</strong> nasceu para acabar de vez com o estresse do fim do mês. Sem planilhas complicadas, sem anúncios e com total privacidade dos seus dados.
           </p>
-          <p style="font-size: 13px; line-height: 1.6; color: #475569;">
-            Agora você tem um espaço seguro para acompanhar suas contas fixas, faturas de cartão com subcompras detalhadas, gastos diários no Débito & PIX e caixinhas para guardar dinheiro.
-          </p>
-          <div style="text-align: center; margin: 28px 0 16px 0;">
-            <a href="https://apporganizeai.com.br" style="display: inline-block; background: #18191D; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 14px 32px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">Acessar Meu Painel →</a>
+
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; margin: 22px 0;">
+            <p style="margin: 0 0 14px 0; font-size: 13px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px;">
+              🚀 Como começar suas finanças no 1º dia:
+            </p>
+            
+            <div style="margin-bottom: 12px; display: flex; gap: 10px;">
+              <span style="font-size: 16px;">📌</span>
+              <div style="font-size: 13px; line-height: 1.5; color: #475569;">
+                <strong style="color: #0f172a;">1. Cadastre suas Contas Fixas:</strong> lance o aluguel, luz, condomínio ou internet para saber quanto do seu dinheiro já está comprometido.
+              </div>
+            </div>
+
+            <div style="margin-bottom: 12px; display: flex; gap: 10px;">
+              <span style="font-size: 16px;">💳</span>
+              <div style="font-size: 13px; line-height: 1.5; color: #475569;">
+                <strong style="color: #0f172a;">2. Lançamento no Débito & Cartão:</strong> anote seus gastos do dia a dia e quebre as compras do cartão detalhe por detalhe.
+              </div>
+            </div>
+
+            <div style="display: flex; gap: 10px;">
+              <span style="font-size: 16px;">📦</span>
+              <div style="font-size: 13px; line-height: 1.5; color: #475569;">
+                <strong style="color: #0f172a;">3. Crie suas Primeiras Caixinhas:</strong> separe dinheiro com metas claras (Reserva de Emergência, Viagem, Reforma).
+              </div>
+            </div>
+          </div>
+
+          <!-- Robô WhatsApp Zeca Callout -->
+          <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 16px; padding: 16px; margin: 20px 0; display: flex; gap: 12px; align-items: center;">
+            <span style="font-size: 26px;">🤖</span>
+            <div style="font-size: 12px; line-height: 1.5; color: #166534;">
+              <strong>Dica de Ouro:</strong> Conecte nosso <strong>Robô do WhatsApp (Zeca)</strong>! Você pode mandar um áudio ou texto como <em>"50 padaria débito"</em> e ele lança na hora no seu painel.
+            </div>
+          </div>
+
+          {ref_block}
+
+          <div style="text-align: center; margin-top: 30px;">
+            <a href="https://apporganizeai.com.br/app" style="display: inline-block; background: #18191D; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 14px 34px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);">Acessar Meu Painel Agora →</a>
           </div>
         </div>
         <div style="background: #f8fafc; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #f1f5f9;">
@@ -358,6 +421,60 @@ def send_welcome_email(email, name):
     </html>
     """
     return send_system_email(email, subject, html)
+
+def send_password_changed_alert_email(email, name, date_time_str):
+    subject = "⚠️ Alerta de Segurança: Sua senha foi alterada - Organize Aí"
+    html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"></head>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b; margin: 0;">
+      <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+        <div style="background: #18191D; padding: 26px 24px; text-align: center; color: #ffffff;">
+          <h1 style="margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.5px;">Organize Aí</h1>
+          <p style="margin: 4px 0 0 0; font-size: 13px; color: #94a3b8;">Segurança da Conta</p>
+        </div>
+        <div style="padding: 30px 26px;">
+          <div style="display: inline-block; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 6px 14px; font-size: 12px; font-weight: 700; color: #065f46; margin-bottom: 16px;">
+            🔒 Senha Atualizada
+          </div>
+          <h2 style="font-size: 18px; font-weight: 700; margin-top: 0; color: #0f172a;">Olá, {name}!</h2>
+          <p style="font-size: 14px; line-height: 1.6; color: #334155;">
+            Confirmamos que a senha da sua conta no <strong>Organize Aí</strong> foi alterada com sucesso em <strong>{date_time_str}</strong>.
+          </p>
+          <div style="background: #f8fafc; border-left: 4px solid #10b981; border-radius: 10px; padding: 14px 16px; margin: 20px 0; font-size: 13px; color: #475569; line-height: 1.5;">
+            Se foi você quem fez essa alteração, nenhuma ação é necessária. Sua conta já está protegida com a nova senha.
+          </div>
+          <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 14px; padding: 16px; margin: 20px 0;">
+            <p style="margin: 0 0 6px 0; font-size: 13px; font-weight: 800; color: #991b1b;">Não reconhece essa alteração?</p>
+            <p style="margin: 0; font-size: 12px; color: #b91c1c; line-height: 1.5;">
+              Se você não solicitou essa mudança, sua conta pode ter sido comprometida. Redefina sua senha imediatamente acessando o link abaixo:
+            </p>
+            <div style="margin-top: 12px;">
+              <a href="https://apporganizeai.com.br/?login=true" style="display: inline-block; background: #dc2626; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 12px; padding: 8px 18px; border-radius: 8px;">Recuperar Minha Conta</a>
+            </div>
+          </div>
+        </div>
+        <div style="background: #f8fafc; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #f1f5f9;">
+          © 2026 Organize Aí • apporganizeai.com.br
+        </div>
+      </div>
+    </body>
+    </html>
+    """
+    return send_system_email(email, subject, html)
+
+def generate_referral_code(name: str, existing_codes: set) -> str:
+    """Gera um código de convite legível e exclusivo (ex: DAVI742)."""
+    clean_prefix = re.sub(r'[^A-Za-z]', '', name or "").upper()[:4]
+    if len(clean_prefix) < 3:
+        clean_prefix = "ORG"
+    for _ in range(50):
+        num = secrets.randbelow(900) + 100
+        code = f"{clean_prefix}{num}"
+        if code not in existing_codes:
+            return code
+    return f"ORG{secrets.token_hex(2).upper()}"
 
 MASTER_USER_ID = "user-davi"
 
@@ -371,7 +488,8 @@ def get_users():
                     "email": "davi@organizeai.com",
                     "password": "123",
                     "role": "master",
-                    "avatar": ""
+                    "avatar": "",
+                    "referralCode": "DAVI100"
                 }
             ]
         }
@@ -380,7 +498,17 @@ def get_users():
         return initial.get("users", [])
     try:
         with open(USERS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f).get("users", [])
+            users = json.load(f).get("users", [])
+        existing_codes = {u.get("referralCode") for u in users if u.get("referralCode")}
+        modified = False
+        for u in users:
+            if not u.get("referralCode"):
+                u["referralCode"] = generate_referral_code(u.get("name", "User"), existing_codes)
+                existing_codes.add(u["referralCode"])
+                modified = True
+        if modified:
+            save_users(users)
+        return users
     except Exception:
         return []
 
@@ -781,8 +909,8 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             users = get_users()
             user = next((u for u in users if u["id"] == user_id), None)
             if not user:
-                user = {"id": MASTER_USER_ID, "name": "Davi & Nathalie", "email": "davi@organizeai.com", "role": "master", "avatar": ""}
-            self.send_json_response({"success": True, "user": user})
+                user = {"id": MASTER_USER_ID, "name": "Davi & Nathalie", "email": "davi@organizeai.com", "role": "master", "avatar": "", "referralCode": "DAVI100"}
+            self.send_json_response({"success": True, "user": sanitize_user(user, users)})
         elif clean_path == "/api/auth/config":
             self.send_json_response({
                 "turnstileSiteKey": TURNSTILE_SITE_KEY,
@@ -911,8 +1039,18 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             if existing_user and existing_user.get("email_verified", True):
                 return self.send_json_response({"error": "Este e-mail já está cadastrado. Faça login ou recupere sua senha."}, 400)
 
+            # Processamento de código de indicação / convite (ex: ?ref=DAVI742 ou enviado no body)
+            referral_input = req.get("referralCode", "").strip().upper()
+            referred_by = None
+            if referral_input:
+                referrer = next((u for u in users if u.get("referralCode", "").upper() == referral_input), None)
+                if referrer:
+                    referred_by = referrer.get("id")
+
             code = f"{secrets.randbelow(900000) + 100000}"
             expires_at = int(time.time() + 900) # 15 minutos
+
+            existing_codes = {u.get("referralCode") for u in users if u.get("referralCode")}
 
             if existing_user:
                 # Atualiza os dados de registro não verificado anterior
@@ -922,10 +1060,16 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                 existing_user["verification_expires"] = expires_at
                 existing_user["last_code_sent_at"] = int(time.time())
                 existing_user["email_verified"] = False
+                if not existing_user.get("referralCode"):
+                    existing_user["referralCode"] = generate_referral_code(name, existing_codes)
+                if referred_by and not existing_user.get("referredBy"):
+                    existing_user["referredBy"] = referred_by
                 save_users(users)
                 user_target = existing_user
             else:
                 new_user_id = f"usr-{int(datetime.now().timestamp()*1000)}"
+                new_ref_code = generate_referral_code(name, existing_codes)
+                existing_codes.add(new_ref_code)
                 new_user = {
                     "id": new_user_id,
                     "name": name,
@@ -933,6 +1077,8 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                     "password": hash_password(password),
                     "role": "user",
                     "avatar": "",
+                    "referralCode": new_ref_code,
+                    "referredBy": referred_by,
                     "email_verified": False,
                     "verification_code": code,
                     "verification_expires": expires_at,
@@ -972,7 +1118,7 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             if user.get("email_verified", True) and not user.get("verification_code"):
                 return self.send_json_response({
                     "success": True,
-                    "user": sanitize_user(user),
+                    "user": sanitize_user(user, users),
                     "token": user["id"],
                     "message": "Sua conta já está ativada!"
                 })
@@ -992,12 +1138,12 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             user.pop("last_code_sent_at", None)
             save_users(users)
 
-            # Dispara e-mail de boas-vindas
-            send_welcome_email(user["email"], user.get("name", "Usuário"))
+            # Dispara e-mail de boas-vindas com código de convite do usuário
+            send_welcome_email(user["email"], user.get("name", "Usuário"), user.get("referralCode"))
 
             return self.send_json_response({
                 "success": True,
-                "user": sanitize_user(user),
+                "user": sanitize_user(user, users),
                 "token": user["id"],
                 "message": "Conta confirmada e ativada com sucesso!"
             })
@@ -1098,6 +1244,10 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             user.pop("last_reset_sent_at", None)
             save_users(users)
 
+            # Dispara alerta de alteração de senha por e-mail
+            now_str = datetime.now().strftime("%d/%m/%Y às %H:%M")
+            send_password_changed_alert_email(user["email"], user.get("name", "Usuário"), now_str)
+
             return self.send_json_response({
                 "success": True,
                 "message": "Sua senha foi redefinida com sucesso! Você já pode entrar com a nova senha."
@@ -1157,7 +1307,7 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                     "email": user["email"]
                 }, 403)
 
-            return self.send_json_response({"success": True, "user": sanitize_user(user), "token": user["id"]})
+            return self.send_json_response({"success": True, "user": sanitize_user(user, users), "token": user["id"]})
 
         elif self.path == "/api/auth/pair":
             user_id = self.get_user_id(req)
@@ -1234,11 +1384,16 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                 if not is_strong:
                     return self.send_json_response({"error": pwd_err}, 400)
                 user["password"] = hash_password(new_pwd)
+
+                # Dispara alerta de alteração de senha por e-mail
+                now_str = datetime.now().strftime("%d/%m/%Y às %H:%M")
+                send_password_changed_alert_email(user["email"], user.get("name", "Usuário"), now_str)
+
             if "avatar" in req:
                 user["avatar"] = req["avatar"].strip()
 
             save_users(users)
-            return self.send_json_response({"success": True, "user": sanitize_user(user)})
+            return self.send_json_response({"success": True, "user": sanitize_user(user, users)})
 
         # NORMAL DATA OPERATIONS (TIED TO USER_ID)
         user_id = self.get_user_id(req)

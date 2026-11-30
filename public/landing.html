@@ -661,6 +661,29 @@
           </div>
         </div>
 
+        <!-- Referral Code Badge / Input (Register mode) -->
+        <div id="referralContainer" class="hidden pt-1">
+          <div id="referralAppliedBadge" class="hidden p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-xs">
+            <div class="flex items-center gap-2">
+              <span class="text-base">🎁</span>
+              <div>
+                <p class="font-bold text-emerald-900 leading-tight">Convite Especial Aplicado</p>
+                <p class="text-[11px] text-emerald-700">Código de convite: <strong id="referralCodeBadgeText" class="font-mono font-bold"></strong></p>
+              </div>
+            </div>
+            <span class="text-[10px] bg-emerald-200 text-emerald-800 font-bold px-2 py-0.5 rounded-full">Ativo</span>
+          </div>
+
+          <div id="referralManualBox" class="pt-0.5">
+            <button type="button" onclick="toggleManualReferral()" id="btnToggleManualRef" class="text-[11px] text-ink-muted hover:text-ink font-semibold flex items-center gap-1 cursor-pointer">
+              <span>🎁 Possui código de convite de um amigo?</span>
+            </button>
+            <div id="manualReferralInputWrapper" class="hidden mt-1.5">
+              <input type="text" id="inputManualReferral" placeholder="Ex: DAVI742" maxlength="12" class="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-line-dark focus:outline-none focus:border-ink placeholder:font-sans bg-neutral-50/50">
+            </div>
+          </div>
+        </div>
+
         <!-- Cloudflare Turnstile Anti-Bot Protection -->
         <div id="turnstileRow" class="flex flex-col items-center justify-center pt-1 min-h-[66px]">
           <div id="turnstileWidget"></div>
@@ -810,6 +833,31 @@
       document.getElementById('authError').classList.add('hidden');
     }
 
+    function toggleManualReferral() {
+      const wrapper = document.getElementById('manualReferralInputWrapper');
+      if (wrapper) {
+        wrapper.classList.toggle('hidden');
+        if (!wrapper.classList.contains('hidden')) {
+          document.getElementById('inputManualReferral')?.focus();
+        }
+      }
+    }
+
+    function updateReferralUI() {
+      const savedRef = localStorage.getItem('organizeai_referral');
+      const badge = document.getElementById('referralAppliedBadge');
+      const text = document.getElementById('referralCodeBadgeText');
+      const manualBox = document.getElementById('referralManualBox');
+      if (savedRef) {
+        if (text) text.textContent = savedRef;
+        if (badge) badge.classList.remove('hidden');
+        if (manualBox) manualBox.classList.add('hidden');
+      } else {
+        if (badge) badge.classList.add('hidden');
+        if (manualBox) manualBox.classList.remove('hidden');
+      }
+    }
+
     function switchAuthTab(tab) {
       hideForgotPassword();
       currentAuthMode = tab;
@@ -826,12 +874,14 @@
       document.getElementById('btnForgotTrigger').classList.toggle('hidden', !isLogin);
       document.getElementById('rememberMeRow').classList.toggle('hidden', !isLogin);
       document.getElementById('passwordStrengthBox').classList.toggle('hidden', isLogin);
+      document.getElementById('referralContainer')?.classList.toggle('hidden', isLogin);
       document.getElementById('btnAuthSubmit').innerText = isLogin ? 'Entrar no Organize Aí' : 'Criar Conta Gratuita';
       document.getElementById('authError').classList.add('hidden');
       document.getElementById('authSuccess').classList.add('hidden');
 
       if (!isLogin) {
         checkPasswordStrength(document.getElementById('inputPassword').value);
+        updateReferralUI();
       }
       initTurnstile();
     }
@@ -1139,12 +1189,21 @@
         turnstileToken = turnstile.getResponse(turnstileWidgetId) || currentTurnstileToken;
       }
 
+      // Referral code handling
+      const manualRef = document.getElementById('inputManualReferral')?.value.trim().toUpperCase() || '';
+      const savedRef = localStorage.getItem('organizeai_referral') || '';
+      const referralCode = manualRef || savedRef;
+
       const endpoint = currentAuthMode === 'login' ? '/api/auth/login' : '/api/auth/register';
       try {
+        const payload = currentAuthMode === 'login'
+          ? { email, password, turnstileToken }
+          : { email, password, name, turnstileToken, referralCode };
+
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password, name, turnstileToken })
+          body: JSON.stringify(payload)
         });
         const data = await res.json();
         if (data.success && data.user) {
@@ -1206,7 +1265,12 @@
             heroCtaBtn.onclick = () => { window.location.href = '/app'; };
           }
         } else {
-          if (window.location.search.includes('login=true')) {
+          const urlParams = new URLSearchParams(window.location.search);
+          const refParam = urlParams.get('ref') || urlParams.get('r');
+          if (refParam) {
+            localStorage.setItem('organizeai_referral', refParam.toUpperCase().trim());
+            openModal('register');
+          } else if (window.location.search.includes('login=true')) {
             openModal('login');
           } else if (window.location.search.includes('cadastro=true')) {
             openModal('register');

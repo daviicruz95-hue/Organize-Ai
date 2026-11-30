@@ -1181,12 +1181,15 @@
         </div>
 
         <!-- Navigation Tabs -->
-        <div class="flex gap-1.5 p-1 bg-slate-100 rounded-2xl text-xs font-bold">
+        <div class="flex gap-1 p-1 bg-slate-100 rounded-2xl text-[11px] sm:text-xs font-bold">
           <button type="button" id="tabProfPersonal" onclick="switchProfileTab('personal')" class="flex-1 py-1.5 rounded-xl bg-white text-slate-900 shadow-2xs transition cursor-pointer">
-            👤 Meus Dados
+            👤 Dados
           </button>
           <button type="button" id="tabProfSecurity" onclick="switchProfileTab('security')" class="flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer">
             🔒 Senha
+          </button>
+          <button type="button" id="tabProfReferral" onclick="switchProfileTab('referral')" class="flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer">
+            🎁 Indicar
           </button>
           <button type="button" id="tabProfFamily" onclick="switchProfileTab('family')" class="flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer">
             💍 Casal
@@ -1344,6 +1347,68 @@
           </div>
           <div id="pairInfo" class="text-[11px] text-purple-900 font-semibold bg-purple-50 p-2.5 rounded-xl border border-purple-100/80">
             💡 Digite o e-mail do seu parceiro(a) acima para conectar as contas da casa.
+          </div>
+        </div>
+
+        <!-- SECTION 4: CONVIDAR AMIGOS (INDIQUE E GANHE) -->
+        <div id="profileSecReferral" class="hidden space-y-4">
+          <!-- Banner Hero -->
+          <div class="bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-transparent border border-emerald-200/80 rounded-2xl p-4 text-center">
+            <div class="w-11 h-11 bg-emerald-100 text-emerald-800 rounded-2xl flex items-center justify-center text-xl mx-auto mb-2 font-bold shadow-2xs">
+              🎁
+            </div>
+            <h4 class="font-extrabold text-slate-900 text-sm">Convide Amigos & Familiares</h4>
+            <p class="text-[11px] text-slate-600 mt-1 max-w-xs mx-auto leading-relaxed">
+              Ajude quem você gosta a organizar as contas da casa sem complicação. Seus convidados ganham clareza financeira e você acumula indicações!
+            </p>
+          </div>
+
+          <!-- Código Exclusivo Card -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase text-slate-500 block mb-1">Seu Código Exclusivo</span>
+              <div class="flex items-center gap-2">
+                <div class="flex-1 bg-white border border-slate-200 rounded-xl px-3.5 py-2 font-mono font-black text-emerald-700 text-base tracking-widest text-center shadow-2xs">
+                  <span id="userReferralCodeDisplay">CARREGANDO...</span>
+                </div>
+                <button type="button" onclick="copyReferralCode()" id="btnCopyRefCode" class="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition cursor-pointer flex items-center gap-1.5 shrink-0">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  <span id="btnCopyRefCodeText">Copiar</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Link Direto -->
+            <div>
+              <span class="text-[10px] font-extrabold uppercase text-slate-500 block mb-1">Link Direto de Convite</span>
+              <div class="flex items-center gap-2">
+                <input type="text" id="userReferralLinkInput" readonly class="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-[11px] text-slate-600 font-mono truncate select-all cursor-pointer">
+                <button type="button" onclick="copyReferralLink()" id="btnCopyRefLink" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer flex items-center gap-1 shrink-0">
+                  <span id="btnCopyRefLinkText">Copiar Link</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Botão WhatsApp -->
+            <a id="btnShareRefWhatsapp" href="#" target="_blank" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition flex items-center justify-center gap-2 cursor-pointer no-underline">
+              <span>📲 Compartilhar no WhatsApp</span>
+            </a>
+          </div>
+
+          <!-- Stats & Gamification Teaser -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="p-3 bg-emerald-50/60 border border-emerald-100 rounded-2xl">
+              <span class="text-[10px] font-bold text-emerald-800 uppercase block">Amigos Indicados</span>
+              <p id="userReferralCountDisplay" class="text-xl font-black text-emerald-900 mt-0.5">0</p>
+              <p class="text-[10px] text-emerald-700 mt-0.5">Contas ativadas</p>
+            </div>
+            <div class="p-3 bg-purple-50/60 border border-purple-100 rounded-2xl">
+              <span class="text-[10px] font-bold text-purple-800 uppercase block">Recompensas</span>
+              <p class="text-xs font-black text-purple-900 mt-1 flex items-center gap-1">
+                <span>🏆</span> Em Breve
+              </p>
+              <p class="text-[10px] text-purple-700 mt-0.5">Pontos acumulando</p>
+            </div>
           </div>
         </div>
 
@@ -1757,33 +1822,87 @@
 
     let activeProfileTab = 'personal';
 
+    function renderProfileReferralData() {
+      if (!currentUser) return;
+      const refCode = currentUser.referralCode || 'ORG' + (currentUser.id ? currentUser.id.slice(-4) : '777');
+      const directLink = `https://apporganizeai.com.br?ref=${refCode}`;
+      
+      const codeDisplay = document.getElementById('userReferralCodeDisplay');
+      if (codeDisplay) codeDisplay.textContent = refCode;
+      
+      const linkInput = document.getElementById('userReferralLinkInput');
+      if (linkInput) linkInput.value = directLink;
+      
+      const countDisplay = document.getElementById('userReferralCountDisplay');
+      if (countDisplay) countDisplay.textContent = currentUser.referralCount || 0;
+      
+      const whatsappBtn = document.getElementById('btnShareRefWhatsapp');
+      if (whatsappBtn) {
+        const text = `Oi! Estou usando o Organize Aí para organizar as contas de casa, faturas e caixinhas sem planilha. Cria sua conta gratuita por este link para organizar comigo: ${directLink}`;
+        whatsappBtn.href = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+      }
+    }
+
+    async function copyReferralCode() {
+      const code = document.getElementById('userReferralCodeDisplay')?.textContent;
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+        const btnText = document.getElementById('btnCopyRefCodeText');
+        if (btnText) {
+          btnText.textContent = 'Copiado! ✓';
+          setTimeout(() => { btnText.textContent = 'Copiar'; }, 2000);
+        }
+      } catch (e) {
+        alert('Código: ' + code);
+      }
+    }
+
+    async function copyReferralLink() {
+      const link = document.getElementById('userReferralLinkInput')?.value;
+      if (!link) return;
+      try {
+        await navigator.clipboard.writeText(link);
+        const btnText = document.getElementById('btnCopyRefLinkText');
+        if (btnText) {
+          btnText.textContent = 'Copiado! ✓';
+          setTimeout(() => { btnText.textContent = 'Copiar Link'; }, 2000);
+        }
+      } catch (e) {
+        alert('Link: ' + link);
+      }
+    }
+
     function switchProfileTab(tab) {
       activeProfileTab = tab;
       const isPersonal = tab === 'personal';
       const isSecurity = tab === 'security';
+      const isReferral = tab === 'referral';
       const isFamily = tab === 'family';
 
       // Update Tab Buttons
       const tabPers = document.getElementById('tabProfPersonal');
       const tabSec = document.getElementById('tabProfSecurity');
+      const tabRef = document.getElementById('tabProfReferral');
       const tabFam = document.getElementById('tabProfFamily');
 
-      if (tabPers) tabPers.className = isPersonal 
-        ? 'flex-1 py-1.5 rounded-xl bg-white text-slate-900 shadow-2xs transition cursor-pointer'
-        : 'flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer';
+      const activeClass = 'flex-1 py-1.5 rounded-xl bg-white text-slate-900 shadow-2xs transition cursor-pointer text-center';
+      const inactiveClass = 'flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer text-center';
 
-      if (tabSec) tabSec.className = isSecurity 
-        ? 'flex-1 py-1.5 rounded-xl bg-white text-slate-900 shadow-2xs transition cursor-pointer'
-        : 'flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer';
-
-      if (tabFam) tabFam.className = isFamily 
-        ? 'flex-1 py-1.5 rounded-xl bg-white text-slate-900 shadow-2xs transition cursor-pointer'
-        : 'flex-1 py-1.5 rounded-xl text-slate-500 hover:text-slate-800 transition cursor-pointer';
+      if (tabPers) tabPers.className = isPersonal ? activeClass : inactiveClass;
+      if (tabSec) tabSec.className = isSecurity ? activeClass : inactiveClass;
+      if (tabRef) tabRef.className = isReferral ? activeClass : inactiveClass;
+      if (tabFam) tabFam.className = isFamily ? activeClass : inactiveClass;
 
       // Show/Hide Sections
       document.getElementById('profileSecPersonal')?.classList.toggle('hidden', !isPersonal);
       document.getElementById('profileSecSecurity')?.classList.toggle('hidden', !isSecurity);
+      document.getElementById('profileSecReferral')?.classList.toggle('hidden', !isReferral);
       document.getElementById('profileSecFamily')?.classList.toggle('hidden', !isFamily);
+
+      if (isReferral) {
+        renderProfileReferralData();
+      }
 
       if (window.lucide) lucide.createIcons();
     }
@@ -1837,6 +1956,7 @@
       if (msg) msg.className = 'hidden';
 
       switchProfileTab('personal');
+      renderProfileReferralData();
       document.getElementById('profileModal').classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
     }
@@ -1983,6 +2103,7 @@
           currentUser = data.user;
           localStorage.setItem('organizeai_user', JSON.stringify(currentUser));
           syncUserPill();
+          renderProfileReferralData();
           msg.textContent = '✅ Perfil atualizado com sucesso!';
           msg.className = 'p-2.5 rounded-xl text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 block text-center';
           setTimeout(() => closeProfileModal(), 1200);
