@@ -1024,7 +1024,6 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             else:
                 self.send_json_response({"status": "starting"})
         elif clean_path == "/api/whatsapp/pair-code":
-            import urllib.request
             phone = ""
             if "?" in self.path:
                 for param in self.path.split("?")[1].split("&"):
@@ -1039,7 +1038,6 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             except Exception as e:
                 self.send_json_response({"error": str(e)}, 500)
         elif clean_path == "/api/whatsapp/send-test":
-            import urllib.request
             chat = ""
             if "?" in self.path:
                 for param in self.path.split("?")[1].split("&"):
