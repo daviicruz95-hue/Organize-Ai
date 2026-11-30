@@ -1363,6 +1363,25 @@
             </p>
           </div>
 
+          <!-- Saldo de Convites (3 Ingressos / Ilimitado) -->
+          <div id="inviteBalanceCard" class="p-3.5 rounded-2xl border transition-all">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[10px] font-extrabold uppercase tracking-wide text-slate-500">Saldo de Convites</span>
+              <span id="inviteStatusPill" class="text-[10px] font-black px-2 py-0.5 rounded-full uppercase">3 restantes</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <div id="inviteTicketsWrapper" class="flex items-center gap-1 shrink-0">
+                <span class="text-xl">🎟️</span>
+                <span class="text-xl">🎟️</span>
+                <span class="text-xl">🎟️</span>
+              </div>
+              <div class="flex-1 text-left">
+                <p id="inviteBalanceText" class="text-xs font-extrabold text-slate-800 leading-tight">3 convites disponíveis</p>
+                <p id="inviteBalanceSubtext" class="text-[10px] text-slate-500 mt-0.5 leading-snug">Cada membro pode convidar até 3 amigos para manter a exclusividade da plataforma.</p>
+              </div>
+            </div>
+          </div>
+
           <!-- Código Exclusivo Card -->
           <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
             <div>
@@ -1834,12 +1853,76 @@
       if (linkInput) linkInput.value = directLink;
       
       const countDisplay = document.getElementById('userReferralCountDisplay');
-      if (countDisplay) countDisplay.textContent = currentUser.referralCount || 0;
+      const invitesUsed = currentUser.invitesUsed || currentUser.referralCount || 0;
+      if (countDisplay) countDisplay.textContent = invitesUsed;
+
+      // Invites Limit & Balance Handling
+      const isUnlimited = !!(currentUser.isUnlimitedInvites || currentUser.isAdmin || currentUser.role === 'master' || currentUser.id === 'user-davi');
+      const invitesLimit = isUnlimited ? 999999 : (currentUser.invitesLimit || 3);
+      const invitesRemaining = isUnlimited ? 999999 : (typeof currentUser.invitesRemaining === 'number' ? currentUser.invitesRemaining : Math.max(0, invitesLimit - invitesUsed));
+
+      const card = document.getElementById('inviteBalanceCard');
+      const pill = document.getElementById('inviteStatusPill');
+      const tickets = document.getElementById('inviteTicketsWrapper');
+      const text = document.getElementById('inviteBalanceText');
+      const sub = document.getElementById('inviteBalanceSubtext');
+
+      if (isUnlimited) {
+        if (card) card.className = 'p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 transition-all';
+        if (pill) {
+          pill.textContent = '⭐ Ilimitado';
+          pill.className = 'text-[10px] font-black px-2 py-0.5 rounded-full uppercase bg-amber-200 text-amber-900';
+        }
+        if (tickets) tickets.innerHTML = '<span class="text-2xl">👑</span>';
+        if (text) text.textContent = 'Conta Administrador / Fundador';
+        if (sub) sub.textContent = 'Você tem convites VIP ilimitados para convidar membros e parceiros.';
+      } else {
+        if (invitesRemaining > 1) {
+          if (card) card.className = 'p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 transition-all';
+          if (pill) {
+            pill.textContent = `${invitesRemaining} restantes`;
+            pill.className = 'text-[10px] font-black px-2 py-0.5 rounded-full uppercase bg-emerald-200 text-emerald-900';
+          }
+        } else if (invitesRemaining === 1) {
+          if (card) card.className = 'p-3.5 rounded-2xl bg-amber-50/60 border border-amber-200/80 transition-all';
+          if (pill) {
+            pill.textContent = 'Última vaga!';
+            pill.className = 'text-[10px] font-black px-2 py-0.5 rounded-full uppercase bg-amber-200 text-amber-900';
+          }
+        } else {
+          if (card) card.className = 'p-3.5 rounded-2xl bg-slate-100 border border-slate-200 transition-all';
+          if (pill) {
+            pill.textContent = 'Esgotado';
+            pill.className = 'text-[10px] font-black px-2 py-0.5 rounded-full uppercase bg-slate-200 text-slate-700';
+          }
+        }
+
+        let ticketsHtml = '';
+        for (let i = 0; i < invitesLimit; i++) {
+          if (i < invitesUsed) {
+            ticketsHtml += '<span class="text-xl opacity-30 grayscale" title="Convite já ativado">🎟️</span>';
+          } else {
+            ticketsHtml += '<span class="text-xl" title="Convite disponível">🎟️</span>';
+          }
+        }
+        if (tickets) tickets.innerHTML = ticketsHtml;
+
+        if (text) {
+          text.textContent = invitesRemaining > 0 
+            ? `${invitesRemaining} de ${invitesLimit} convites disponíveis` 
+            : `Todos os ${invitesLimit} convites foram utilizados!`;
+        }
+        if (sub) {
+          sub.textContent = invitesRemaining > 0
+            ? 'Cada membro pode convidar até 3 amigos para manter a exclusividade da plataforma.'
+            : 'Parabéns! Seus 3 convidados já ativaram suas contas no Organize Aí.';
+        }
+      }
       
       const whatsappBtn = document.getElementById('btnShareRefWhatsapp');
       if (whatsappBtn) {
-        const text = `Oi! Estou usando o Organize Aí para organizar as contas de casa, faturas e caixinhas sem planilha. Cria sua conta gratuita por este link para organizar comigo: ${directLink}`;
-        whatsappBtn.href = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+        const textMsg = `Oi! Estou usando o Organize Aí para organizar as contas de casa, faturas e caixinhas sem planilha. Tenho um convite exclusivo pra você criar sua conta: ${directLink}`;
+        whatsappBtn.href = `https://api.whatsapp.com/send?text=${encodeURIComponent(textMsg)}`;
       }
     }
 

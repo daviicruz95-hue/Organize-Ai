@@ -99,6 +99,19 @@ def verify_password(stored_password: str, provided_password: str) -> bool:
         # Fallback para contas legadas em texto puro (migração automática no login)
         return hmac.compare_digest(stored_str, provided_str)
 
+MASTER_USER_ID = "user-davi"
+
+def is_admin_user(user: dict) -> bool:
+    """Verifica se o usuário é Administrador / Fundador com convites ilimitados."""
+    if not user:
+        return False
+    if user.get("role") in ["master", "admin"]:
+        return True
+    if user.get("id") == MASTER_USER_ID:
+        return True
+    email = (user.get("email") or "").lower().strip()
+    return email in ["davi@organizeai.com", "daviicruz95@gmail.com", "davi", "nathalie", "admin"]
+
 def sanitize_user(user: dict, users_list: list = None) -> dict:
     """Retorna uma cópia do usuário sem dados confidenciais (senha, códigos, etc.)."""
     if not user:
@@ -109,10 +122,30 @@ def sanitize_user(user: dict, users_list: list = None) -> dict:
     safe.pop("verification_expires", None)
     safe.pop("reset_code", None)
     safe.pop("reset_expires", None)
+
+    is_admin = is_admin_user(user)
+    safe["isAdmin"] = is_admin
+    safe["isUnlimitedInvites"] = is_admin
+
+    if is_admin:
+        safe["invitesLimit"] = 999999
+    else:
+        safe["invitesLimit"] = user.get("invitesLimit", 3)
+
     if users_list is not None and "id" in safe:
-        safe["referralCount"] = sum(1 for u in users_list if u.get("referredBy") == safe["id"])
-    elif "referralCount" not in safe:
-        safe["referralCount"] = 0
+        used_count = sum(1 for u in users_list if u.get("referredBy") == safe["id"])
+        safe["referralCount"] = used_count
+        safe["invitesUsed"] = used_count
+    else:
+        used_count = safe.get("invitesUsed", 0)
+        safe.setdefault("referralCount", used_count)
+        safe.setdefault("invitesUsed", used_count)
+
+    if is_admin:
+        safe["invitesRemaining"] = 999999
+    else:
+        safe["invitesRemaining"] = max(0, safe["invitesLimit"] - safe.get("invitesUsed", 0))
+
     return safe
 
 def validate_strong_password(password):
@@ -506,6 +539,15 @@ def get_users():
                 u["referralCode"] = generate_referral_code(u.get("name", "User"), existing_codes)
                 existing_codes.add(u["referralCode"])
                 modified = True
+            if is_admin_user(u):
+                if u.get("invitesLimit") != 999999 or u.get("role") != "master":
+                    u["invitesLimit"] = 999999
+                    u["role"] = "master"
+                    modified = True
+            else:
+                if "invitesLimit" not in u:
+                    u["invitesLimit"] = 3
+                    modified = True
         if modified:
             save_users(users)
         return users
@@ -916,6 +958,58 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                 "turnstileSiteKey": TURNSTILE_SITE_KEY,
                 "turnstileEnabled": bool(TURNSTILE_SITE_KEY)
             })
+        elif clean_path == "/api/auth/check-invite":
+            code = ""
+            if "?" in self.path:
+                q = urllib.parse.parse_qs(self.path.split("?")[1])
+                code = q.get("code", [""])[0].strip().upper()
+            if not code:
+                return self.send_json_response({"valid": False, "error": "Informe o código de convite."})
+
+            users = get_users()
+            master_codes = {"ORGANIZAI", "VIPDAVI", "VIP2026", "DAVI100", "ORGANIZA"}
+            if code in master_codes:
+                return self.send_json_response({
+                    "valid": True,
+                    "code": code,
+                    "referrerName": "Organize Aí (Fundador)",
+                    "isUnlimited": True,
+                    "remaining": 999
+                })
+
+            referrer = next((u for u in users if u.get("referralCode", "").upper() == code), None)
+            if not referrer:
+                return self.send_json_response({
+                    "valid": False,
+                    "error": "Código de convite não encontrado. Confira com seu amigo."
+                })
+
+            if is_admin_user(referrer):
+                return self.send_json_response({
+                    "valid": True,
+                    "code": code,
+                    "referrerName": referrer.get("name", "Administrador"),
+                    "isUnlimited": True,
+                    "remaining": 999
+                })
+
+            used = sum(1 for u in users if u.get("referredBy") == referrer.get("id"))
+            limit = referrer.get("invitesLimit", 3)
+            remaining = max(0, limit - used)
+            if remaining <= 0:
+                return self.send_json_response({
+                    "valid": False,
+                    "error": f"Os {limit} convites exclusivos deste código já foram utilizados.",
+                    "exhausted": True
+                })
+
+            return self.send_json_response({
+                "valid": True,
+                "code": code,
+                "referrerName": referrer.get("name", "Membro VIP"),
+                "remaining": remaining,
+                "limit": limit
+            })
         elif clean_path in ["/whatsapp", "/conectar"]:
             self.path = "/whatsapp.html"
             super().do_GET()
@@ -1039,13 +1133,42 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             if existing_user and existing_user.get("email_verified", True):
                 return self.send_json_response({"error": "Este e-mail já está cadastrado. Faça login ou recupere sua senha."}, 400)
 
-            # Processamento de código de indicação / convite (ex: ?ref=DAVI742 ou enviado no body)
+            # 3. VALIDAÇÃO RIGOROSA DO CÓDIGO DE CONVITE (ACESSO EXCLUSIVO)
             referral_input = req.get("referralCode", "").strip().upper()
-            referred_by = None
-            if referral_input:
+            if not referral_input:
+                return self.send_json_response({
+                    "error": "O Organize Aí é exclusivo para convidados. Por favor, insira o código de convite de um amigo ou entre na Lista de Espera VIP.",
+                    "requiresInvite": True
+                }, 400)
+
+            # Lista de códigos mestres ilimitados do sistema/fundador
+            master_codes = {"ORGANIZAI", "VIPDAVI", "VIP2026", "DAVI100", "ORGANIZA"}
+            referrer = None
+
+            if referral_input in master_codes:
+                referrer = next((u for u in users if is_admin_user(u)), None)
+                if not referrer:
+                    referrer = {"id": MASTER_USER_ID, "name": "Davi Cruz", "role": "master"}
+            else:
                 referrer = next((u for u in users if u.get("referralCode", "").upper() == referral_input), None)
-                if referrer:
-                    referred_by = referrer.get("id")
+
+            if not referrer:
+                return self.send_json_response({
+                    "error": f"O código de convite '{referral_input}' não foi encontrado. Confira com seu amigo ou entre na Lista de Espera VIP.",
+                    "invalidInvite": True
+                }, 400)
+
+            # Verifica se o convite já atingiu o limite de usos (3 para usuários normais, ilimitado para admin)
+            if not is_admin_user(referrer):
+                used_invites = sum(1 for u in users if u.get("referredBy") == referrer.get("id"))
+                max_invites = referrer.get("invitesLimit", 3)
+                if used_invites >= max_invites:
+                    return self.send_json_response({
+                        "error": f"Os {max_invites} convites exclusivos do código '{referral_input}' já foram todos utilizados. Peça outro código ou entre na Lista de Espera VIP.",
+                        "inviteExhausted": True
+                    }, 400)
+
+            referred_by = referrer.get("id")
 
             code = f"{secrets.randbelow(900000) + 100000}"
             expires_at = int(time.time() + 900) # 15 minutos
@@ -1064,6 +1187,8 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                     existing_user["referralCode"] = generate_referral_code(name, existing_codes)
                 if referred_by and not existing_user.get("referredBy"):
                     existing_user["referredBy"] = referred_by
+                if "invitesLimit" not in existing_user:
+                    existing_user["invitesLimit"] = 3
                 save_users(users)
                 user_target = existing_user
             else:
@@ -1079,6 +1204,7 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                     "avatar": "",
                     "referralCode": new_ref_code,
                     "referredBy": referred_by,
+                    "invitesLimit": 3,
                     "email_verified": False,
                     "verification_code": code,
                     "verification_expires": expires_at,
@@ -1394,6 +1520,42 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
 
             save_users(users)
             return self.send_json_response({"success": True, "user": sanitize_user(user, users)})
+
+        elif self.path == "/api/auth/waitlist":
+            name = req.get("name", "Interessado").strip() or "Interessado"
+            email = req.get("email", "").strip().lower()
+            phone = req.get("phone", "").strip()
+
+            if not email or "@" not in email:
+                return self.send_json_response({"error": "Informe um e-mail válido para a Lista de Espera."}, 400)
+
+            waitlist_file = os.path.join(DATA_DIR, "waitlist.json")
+            waitlist = []
+            if os.path.exists(waitlist_file):
+                try:
+                    with open(waitlist_file, "r", encoding="utf-8") as f:
+                        waitlist = json.load(f).get("waitlist", [])
+                except Exception:
+                    waitlist = []
+
+            existing = next((w for w in waitlist if w.get("email") == email), None)
+            if not existing:
+                waitlist.append({
+                    "name": name,
+                    "email": email,
+                    "phone": phone,
+                    "created_at": datetime.now().isoformat()
+                })
+                try:
+                    with open(waitlist_file, "w", encoding="utf-8") as f:
+                        json.dump({"waitlist": waitlist}, f, ensure_ascii=False, indent=2)
+                except Exception as e:
+                    print(f"⚠️ [Waitlist] Erro ao salvar waitlist: {e}", flush=True)
+
+            return self.send_json_response({
+                "success": True,
+                "message": "Parabéns! Você está na Lista de Espera VIP do Organize Aí. Avisaremos assim que um novo lote de vagas for liberado."
+            })
 
         # NORMAL DATA OPERATIONS (TIED TO USER_ID)
         user_id = self.get_user_id(req)

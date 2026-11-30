@@ -606,6 +606,44 @@
         </button>
       </div>
 
+      <!-- Waitlist View (Lista de Espera VIP) -->
+      <div id="waitlistView" class="hidden space-y-4">
+        <div class="text-center">
+          <div class="w-12 h-12 bg-purple-50 text-purple-700 rounded-2xl flex items-center justify-center text-xl mx-auto mb-2 font-bold shadow-2xs">
+            ✨
+          </div>
+          <h3 class="text-base font-extrabold text-ink">Lista de Espera VIP</h3>
+          <p class="text-xs text-ink-muted mt-1 leading-relaxed">
+            O <strong>Organize Aí</strong> é um clube exclusivo de finanças para convidados. Deixe seus dados para receber seu convite no próximo lote de vagas liberadas.
+          </p>
+        </div>
+
+        <div id="waitlistSuccess" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold text-center leading-relaxed"></div>
+        <div id="waitlistError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold text-center"></div>
+
+        <form id="waitlistMainForm" onsubmit="handleWaitlistSubmit(event)" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-ink mb-1">Seu Nome</label>
+            <input type="text" id="inputWaitlistName" required placeholder="Ex: Davi Cruz" class="w-full px-3.5 py-2.5 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-ink mb-1">Seu E-mail</label>
+            <input type="email" id="inputWaitlistEmail" required placeholder="seu@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-ink mb-1">WhatsApp / Celular <span class="text-ink-muted font-normal">(opcional)</span></label>
+            <input type="tel" id="inputWaitlistPhone" placeholder="(00) 00000-0000" class="w-full px-3.5 py-2.5 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
+          </div>
+          <button type="submit" id="btnWaitlistSubmit" class="w-full py-3 rounded-xl bg-ink text-white font-bold text-sm hover:bg-neutral-800 transition-all cursor-pointer">
+            Garantir Minha Vaga na Fila VIP →
+          </button>
+        </form>
+
+        <button type="button" onclick="hideWaitlistView()" class="w-full text-center text-xs text-ink-muted hover:text-ink font-semibold py-1 cursor-pointer">
+          ← Voltar para Criar Conta / Tenho Convite
+        </button>
+      </div>
+
       <!-- Auth Form -->
       <form id="authMainForm" onsubmit="handleAuthSubmit(event)" class="space-y-3.5">
         <div id="authError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold text-center"></div>
@@ -661,27 +699,23 @@
           </div>
         </div>
 
-        <!-- Referral Code Badge / Input (Register mode) -->
-        <div id="referralContainer" class="hidden pt-1">
-          <div id="referralAppliedBadge" class="hidden p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-xs">
-            <div class="flex items-center gap-2">
-              <span class="text-base">🎁</span>
-              <div>
-                <p class="font-bold text-emerald-900 leading-tight">Convite Especial Aplicado</p>
-                <p class="text-[11px] text-emerald-700">Código de convite: <strong id="referralCodeBadgeText" class="font-mono font-bold"></strong></p>
-              </div>
-            </div>
-            <span class="text-[10px] bg-emerald-200 text-emerald-800 font-bold px-2 py-0.5 rounded-full">Ativo</span>
-          </div>
-
-          <div id="referralManualBox" class="pt-0.5">
-            <button type="button" onclick="toggleManualReferral()" id="btnToggleManualRef" class="text-[11px] text-ink-muted hover:text-ink font-semibold flex items-center gap-1 cursor-pointer">
-              <span>🎁 Possui código de convite de um amigo?</span>
+        <!-- Referral / Invite Code Input (Mandatory in Register mode) -->
+        <div id="referralContainer" class="hidden space-y-1 pt-0.5">
+          <div class="flex items-center justify-between">
+            <label class="block text-xs font-bold text-ink flex items-center gap-1.5">
+              <span>🎟️ Código de Convite</span>
+              <span class="text-[10px] text-emerald-800 bg-emerald-100 font-bold px-2 py-0.5 rounded-full">Exclusivo</span>
+            </label>
+            <button type="button" onclick="showWaitlistView()" class="text-[11px] text-emerald-700 hover:text-emerald-800 font-semibold hover:underline cursor-pointer">
+              Não tem convite?
             </button>
-            <div id="manualReferralInputWrapper" class="hidden mt-1.5">
-              <input type="text" id="inputManualReferral" placeholder="Ex: DAVI742" maxlength="12" class="w-full px-3 py-2 text-xs font-mono uppercase rounded-xl border border-line-dark focus:outline-none focus:border-ink placeholder:font-sans bg-neutral-50/50">
-            </div>
           </div>
+          <div class="relative">
+            <input type="text" id="inputReferralCode" placeholder="Ex: DAVI100" maxlength="12" oninput="handleInviteCodeInput(this.value)" class="w-full px-3.5 py-2.5 text-sm font-mono uppercase font-bold tracking-wider rounded-xl border border-line-dark focus:outline-none focus:border-ink placeholder:font-sans placeholder:font-normal placeholder:tracking-normal bg-neutral-50/50">
+            <span id="inviteStatusIcon" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm"></span>
+          </div>
+          <!-- Live Invite Feedback -->
+          <div id="inviteFeedbackMsg" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded-xl transition-all"></div>
         </div>
 
         <!-- Cloudflare Turnstile Anti-Bot Protection -->
@@ -833,33 +867,115 @@
       document.getElementById('authError').classList.add('hidden');
     }
 
-    function toggleManualReferral() {
-      const wrapper = document.getElementById('manualReferralInputWrapper');
-      if (wrapper) {
-        wrapper.classList.toggle('hidden');
-        if (!wrapper.classList.contains('hidden')) {
-          document.getElementById('inputManualReferral')?.focus();
+    function showWaitlistView() {
+      document.getElementById('authMainForm').classList.add('hidden');
+      document.getElementById('modalTabsContainer').classList.add('hidden');
+      document.getElementById('verificationView').classList.add('hidden');
+      document.getElementById('forgotPasswordView').classList.add('hidden');
+      const wView = document.getElementById('waitlistView');
+      wView.classList.remove('hidden');
+      document.getElementById('waitlistSuccess').classList.add('hidden');
+      document.getElementById('waitlistError').classList.add('hidden');
+      document.getElementById('inputWaitlistName')?.focus();
+    }
+
+    function hideWaitlistView() {
+      document.getElementById('waitlistView').classList.add('hidden');
+      document.getElementById('modalTabsContainer').classList.remove('hidden');
+      document.getElementById('authMainForm').classList.remove('hidden');
+      switchAuthTab('register');
+    }
+
+    async function handleWaitlistSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById('inputWaitlistName').value.trim();
+      const email = document.getElementById('inputWaitlistEmail').value.trim();
+      const phone = document.getElementById('inputWaitlistPhone')?.value.trim() || '';
+      const btn = document.getElementById('btnWaitlistSubmit');
+      const errBox = document.getElementById('waitlistError');
+      const succBox = document.getElementById('waitlistSuccess');
+
+      errBox.classList.add('hidden');
+      succBox.classList.add('hidden');
+      btn.disabled = true;
+      btn.innerText = 'Salvando na Fila...';
+
+      try {
+        const res = await fetch('/api/auth/waitlist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, email, phone })
+        });
+        const data = await res.json();
+        if (data.success) {
+          succBox.innerHTML = `✨ <strong>Inscrição Confirmada!</strong><br>${data.message}`;
+          succBox.classList.remove('hidden');
+          document.getElementById('waitlistMainForm').reset();
+        } else {
+          errBox.textContent = data.error || 'Erro ao entrar na lista de espera.';
+          errBox.classList.remove('hidden');
         }
+      } catch (err) {
+        errBox.textContent = 'Erro ao conectar ao servidor.';
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Garantir Minha Vaga na Fila VIP →';
       }
     }
 
-    function updateReferralUI() {
-      const savedRef = localStorage.getItem('organizeai_referral');
-      const badge = document.getElementById('referralAppliedBadge');
-      const text = document.getElementById('referralCodeBadgeText');
-      const manualBox = document.getElementById('referralManualBox');
-      if (savedRef) {
-        if (text) text.textContent = savedRef;
-        if (badge) badge.classList.remove('hidden');
-        if (manualBox) manualBox.classList.add('hidden');
-      } else {
-        if (badge) badge.classList.add('hidden');
-        if (manualBox) manualBox.classList.remove('hidden');
+    let inviteCheckTimer = null;
+    function handleInviteCodeInput(val) {
+      const code = val.trim().toUpperCase();
+      const icon = document.getElementById('inviteStatusIcon');
+      const msg = document.getElementById('inviteFeedbackMsg');
+
+      if (!code) {
+        if (icon) icon.textContent = '';
+        if (msg) { msg.textContent = ''; msg.className = 'hidden'; }
+        return;
       }
+
+      if (icon) icon.textContent = '⏳';
+
+      if (inviteCheckTimer) clearTimeout(inviteCheckTimer);
+      inviteCheckTimer = setTimeout(async () => {
+        try {
+          const res = await fetch(`/api/auth/check-invite?code=${encodeURIComponent(code)}`);
+          const data = await res.json();
+          if (data.valid) {
+            if (icon) icon.textContent = '✅';
+            if (msg) {
+              const vagas = data.isUnlimited ? 'Acesso Oficial' : `${data.remaining} vaga(s) restante(s)`;
+              msg.innerHTML = `✅ Convite VIP de <strong>${data.referrerName}</strong> ativo! (${vagas})`;
+              msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 block';
+            }
+            localStorage.setItem('organizeai_referral', code);
+          } else if (data.exhausted) {
+            if (icon) icon.textContent = '⚠️';
+            if (msg) {
+              msg.innerHTML = `⚠️ <strong>Convites esgotados!</strong> Os convites deste código já foram utilizados. <a href="javascript:showWaitlistView()" class="underline font-bold text-amber-900">Entrar na Lista VIP →</a>`;
+              msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 block';
+            }
+          } else {
+            if (icon) icon.textContent = '❌';
+            if (msg) {
+              msg.innerHTML = `❌ Código não encontrado. Confira com seu amigo ou <a href="javascript:showWaitlistView()" class="underline font-bold text-rose-900">entre na Lista VIP</a>.`;
+              msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-900 border border-rose-200 block';
+            }
+          }
+        } catch (e) {
+          if (icon) icon.textContent = '';
+        }
+      }, 350);
     }
 
     function switchAuthTab(tab) {
       hideForgotPassword();
+      document.getElementById('waitlistView')?.classList.add('hidden');
+      document.getElementById('modalTabsContainer')?.classList.remove('hidden');
+      document.getElementById('authMainForm')?.classList.remove('hidden');
+
       currentAuthMode = tab;
       const isLogin = tab === 'login';
       document.getElementById('tabLogin').className = isLogin 
@@ -875,13 +991,18 @@
       document.getElementById('rememberMeRow').classList.toggle('hidden', !isLogin);
       document.getElementById('passwordStrengthBox').classList.toggle('hidden', isLogin);
       document.getElementById('referralContainer')?.classList.toggle('hidden', isLogin);
-      document.getElementById('btnAuthSubmit').innerText = isLogin ? 'Entrar no Organize Aí' : 'Criar Conta Gratuita';
+      document.getElementById('btnAuthSubmit').innerText = isLogin ? 'Entrar no Organize Aí' : 'Criar Conta com Convite';
       document.getElementById('authError').classList.add('hidden');
       document.getElementById('authSuccess').classList.add('hidden');
 
       if (!isLogin) {
         checkPasswordStrength(document.getElementById('inputPassword').value);
-        updateReferralUI();
+        const refInput = document.getElementById('inputReferralCode');
+        const savedRef = localStorage.getItem('organizeai_referral') || '';
+        if (refInput && !refInput.value && savedRef) {
+          refInput.value = savedRef;
+          handleInviteCodeInput(savedRef);
+        }
       }
       initTurnstile();
     }
@@ -1189,10 +1310,18 @@
         turnstileToken = turnstile.getResponse(turnstileWidgetId) || currentTurnstileToken;
       }
 
-      // Referral code handling
-      const manualRef = document.getElementById('inputManualReferral')?.value.trim().toUpperCase() || '';
-      const savedRef = localStorage.getItem('organizeai_referral') || '';
-      const referralCode = manualRef || savedRef;
+      // Referral code handling (mandatory for register)
+      let referralCode = '';
+      if (currentAuthMode === 'register') {
+        const refInput = document.getElementById('inputReferralCode');
+        referralCode = refInput ? refInput.value.trim().toUpperCase() : '';
+        if (!referralCode) {
+          errBox.innerHTML = `O Organize Aí é exclusivo para convidados.<br><button type="button" onclick="showWaitlistView()" class="mt-2 inline-block px-3.5 py-1.5 rounded-xl bg-ink text-white font-bold text-xs hover:bg-neutral-800 transition">Não tenho convite (Entrar na Lista VIP) →</button>`;
+          errBox.classList.remove('hidden');
+          refInput?.focus();
+          return;
+        }
+      }
 
       const endpoint = currentAuthMode === 'login' ? '/api/auth/login' : '/api/auth/register';
       try {
@@ -1214,13 +1343,17 @@
           window.location.href = '/app';
         } else if (data.needsVerification) {
           btn.disabled = false;
-          btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Criar Conta Gratuita';
+          btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Criar Conta com Convite';
           showVerificationView(data.email || email);
         } else {
-          errBox.textContent = data.error || 'Erro na autenticação. Tente novamente.';
+          let errorHtml = data.error || 'Erro na autenticação. Tente novamente.';
+          if (data.requiresInvite || data.invalidInvite || data.inviteExhausted) {
+            errorHtml += `<br><button type="button" onclick="showWaitlistView()" class="mt-2 inline-block px-3 py-1.5 rounded-xl bg-ink text-white font-bold text-xs hover:bg-neutral-800 transition">Entrar na Lista de Espera VIP →</button>`;
+          }
+          errBox.innerHTML = errorHtml;
           errBox.classList.remove('hidden');
           btn.disabled = false;
-          btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Criar Conta Gratuita';
+          btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Criar Conta com Convite';
           if (typeof turnstile !== 'undefined' && turnstileWidgetId !== null) {
             turnstile.reset(turnstileWidgetId);
           }
@@ -1229,7 +1362,7 @@
         errBox.textContent = 'Erro ao conectar ao servidor.';
         errBox.classList.remove('hidden');
         btn.disabled = false;
-        btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Criar Conta Gratuita';
+        btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Criar Conta com Convite';
         if (typeof turnstile !== 'undefined' && turnstileWidgetId !== null) {
           turnstile.reset(turnstileWidgetId);
         }
@@ -1268,8 +1401,16 @@
           const urlParams = new URLSearchParams(window.location.search);
           const refParam = urlParams.get('ref') || urlParams.get('r');
           if (refParam) {
-            localStorage.setItem('organizeai_referral', refParam.toUpperCase().trim());
+            const cleanRef = refParam.toUpperCase().trim();
+            localStorage.setItem('organizeai_referral', cleanRef);
             openModal('register');
+            setTimeout(() => {
+              const refInput = document.getElementById('inputReferralCode');
+              if (refInput) {
+                refInput.value = cleanRef;
+                handleInviteCodeInput(cleanRef);
+              }
+            }, 150);
           } else if (window.location.search.includes('login=true')) {
             openModal('login');
           } else if (window.location.search.includes('cadastro=true')) {
