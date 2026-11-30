@@ -175,7 +175,7 @@ def send_system_email(to_email, subject, html_content):
     resend_key = os.environ.get("RESEND_API_KEY", "").strip()
     if resend_key:
         try:
-            from_sender = os.environ.get("RESEND_FROM", "").strip() or "Organize Aí <onboarding@resend.dev>"
+            from_sender = os.environ.get("RESEND_FROM", "").strip() or "Organize Aí <suporte@apporganizeai.com.br>"
             req_data = json.dumps({
                 "from": from_sender,
                 "to": [to_email],
