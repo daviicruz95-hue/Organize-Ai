@@ -1201,8 +1201,22 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
 
             if "name" in req and req["name"].strip():
                 user["name"] = req["name"].strip()
+            if "fullName" in req and req["fullName"].strip():
+                user["fullName"] = req["fullName"].strip()
+                if not user.get("name"):
+                    user["name"] = req["fullName"].strip().split(" ")[0]
             if "email" in req and req["email"].strip():
                 user["email"] = req["email"].strip().lower()
+            if "city" in req:
+                user["city"] = str(req["city"]).strip()
+            if "state" in req:
+                user["state"] = str(req["state"]).strip().upper()[:2]
+            if "birthDate" in req:
+                user["birthDate"] = str(req["birthDate"]).strip()
+            if "phone" in req:
+                user["phone"] = str(req["phone"]).strip()
+            if "age" in req:
+                user["age"] = req["age"]
             if "password" in req and req["password"].strip():
                 new_pwd = req["password"].strip()
                 is_strong, pwd_err = validate_strong_password(new_pwd)
