@@ -5,6 +5,12 @@ import json
 import os
 import re
 import random
+import time
+import secrets
+import hashlib
+import hmac
+import urllib.request
+import urllib.parse
 from datetime import datetime
 import smtplib
 from email.mime.text import MIMEText
@@ -50,6 +56,60 @@ SMTP_FROM = os.environ.get("SMTP_FROM", "Organize Aí <suporte@apporganizeai.com
 # Cloudflare Turnstile Config
 TURNSTILE_SITE_KEY = os.environ.get("CLOUDFLARE_TURNSTILE_SITE_KEY", "0x4AAAAAAGCjJ-lOlYLZ4UdI").strip()
 TURNSTILE_SECRET_KEY = os.environ.get("CLOUDFLARE_TURNSTILE_SECRET_KEY", "0x4AAAAAAGCjJ1NvfRsuusAEJxzt3qVzpFM").strip()
+
+def hash_password(password: str, salt: str = None) -> str:
+    """Gera um hash seguro da senha usando PBKDF2-HMAC-SHA256 com 100.000 iterações."""
+    if salt is None:
+        salt = secrets.token_hex(16)
+    key = hashlib.pbkdf2_hmac(
+        'sha256',
+        str(password).encode('utf-8'),
+        salt.encode('utf-8'),
+        100000
+    )
+    return f"pbkdf2:sha256:100000${salt}${key.hex()}"
+
+def verify_password(stored_password: str, provided_password: str) -> bool:
+    """
+    Verifica se a senha fornecida confere com a salva.
+    Suporta hashes PBKDF2 modernos e faz fallback seguro para senhas legadas em texto puro.
+    """
+    if not stored_password or not provided_password:
+        return False
+    stored_str = str(stored_password)
+    provided_str = str(provided_password)
+    if stored_str.startswith("pbkdf2:sha256:"):
+        try:
+            parts = stored_str.split("$")
+            if len(parts) != 3:
+                return False
+            algo_iter, salt, hash_hex = parts
+            iterations = int(algo_iter.split(":")[2])
+            test_key = hashlib.pbkdf2_hmac(
+                'sha256',
+                provided_str.encode('utf-8'),
+                salt.encode('utf-8'),
+                iterations
+            )
+            return hmac.compare_digest(test_key.hex(), hash_hex)
+        except Exception as e:
+            print(f"⚠️ [Auth] Erro ao verificar hash de senha: {e}", flush=True)
+            return False
+    else:
+        # Fallback para contas legadas em texto puro (migração automática no login)
+        return hmac.compare_digest(stored_str, provided_str)
+
+def sanitize_user(user: dict) -> dict:
+    """Retorna uma cópia do usuário sem dados confidenciais (senha, códigos, etc.)."""
+    if not user:
+        return {}
+    safe = dict(user)
+    safe.pop("password", None)
+    safe.pop("verification_code", None)
+    safe.pop("verification_expires", None)
+    safe.pop("reset_code", None)
+    safe.pop("reset_expires", None)
+    return safe
 
 def validate_strong_password(password):
     """
@@ -105,18 +165,19 @@ def verify_turnstile_token(token, remote_ip=None):
             return False, "Verificação de segurança falhou. Por favor, tente novamente."
     except Exception as e:
         print(f"⚠️ [Turnstile] Erro de validação: {e}", flush=True)
+        # Se houver falha de rede ou timeout com a Cloudflare, não bloqueia o usuário legítimo
         return True, ""
 
 def send_system_email(to_email, subject, html_content):
-    import urllib.request
     print(f"📧 [Email Disparo] Destinatário: {to_email} | Assunto: {subject}", flush=True)
 
     # 1. Resend API
     resend_key = os.environ.get("RESEND_API_KEY", "").strip()
     if resend_key:
         try:
+            from_sender = os.environ.get("RESEND_FROM", "").strip() or "Organize Aí <onboarding@resend.dev>"
             req_data = json.dumps({
-                "from": os.environ.get("RESEND_FROM", "Organize Aí <onboarding@resend.dev>"),
+                "from": from_sender,
                 "to": [to_email],
                 "subject": subject,
                 "html": html_content
@@ -179,37 +240,37 @@ def send_system_email(to_email, subject, html_content):
             print(f"⚠️ [SMTP Erro] Erro ao enviar e-mail via SMTP: {e}", flush=True)
             return False
 
-    print(f"ℹ️ [Email Simulação] Enviando para {to_email} com sucesso (configure RESEND_API_KEY ou SMTP no Railway).", flush=True)
+    print(f"ℹ️ [Email Simulação] Enviando para {to_email} com sucesso (configure RESEND_API_KEY no Railway para envio real).", flush=True)
     return True
 
-def send_welcome_email(email, name, password):
-    subject = "🎉 Bem-vindo ao Organize Aí! Seus dados de acesso"
+def send_verification_email(email, name, code):
+    subject = f"🛡️ Seu código de confirmação: {code} - Organize Aí"
     html = f"""
     <!DOCTYPE html>
     <html>
     <head><meta charset="utf-8"></head>
-    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b;">
-      <div style="max-width: 540px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-        <div style="background: #18191D; padding: 24px; text-align: center; color: #ffffff;">
-          <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">Organize Aí</h1>
-          <p style="margin: 4px 0 0 0; font-size: 13px; color: #94a3b8;">Finanças Pessoais & Inteligência de Gastos</p>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b; margin: 0;">
+      <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+        <div style="background: #18191D; padding: 26px 24px; text-align: center; color: #ffffff;">
+          <h1 style="margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.5px;">Organize Aí</h1>
+          <p style="margin: 4px 0 0 0; font-size: 13px; color: #94a3b8;">Confirmação de Cadastro e Segurança</p>
         </div>
-        <div style="padding: 28px;">
+        <div style="padding: 32px 28px; text-align: center;">
           <h2 style="font-size: 18px; font-weight: 700; margin-top: 0; color: #0f172a;">Olá, {name}! 👋</h2>
-          <p style="font-size: 14px; line-height: 1.6; color: #334155; font-weight: 600;">
-            Muito feliz que você confiou a organização da sua casa e das suas finanças à gente!
+          <p style="font-size: 14px; line-height: 1.6; color: #475569; margin-bottom: 24px;">
+            Que bom ter você conosco! Para ativar sua conta e garantir a proteção dos seus dados, utilize o código de 6 dígitos abaixo:
           </p>
-          <p style="font-size: 13px; line-height: 1.6; color: #475569;">
-            O <strong>Organize Aí</strong> foi pensado para tirar o estresse financeiro da sua rotina: você acompanha suas contas fixas, faturas de cartão com subcompras detalhadas, gastos do dia a dia no Débito & PIX e caixinhas para guardar dinheiro — tudo de forma rápida e visual.
+          
+          <div style="background: #f1f5f9; border-radius: 16px; padding: 20px; margin: 20px 0; border: 2px dashed #cbd5e1; display: inline-block; min-width: 220px;">
+            <span style="font-size: 34px; font-weight: 900; letter-spacing: 8px; color: #0f172a; font-family: monospace;">{code}</span>
+          </div>
+
+          <p style="font-size: 12px; color: #94a3b8; margin-top: 14px;">
+            ⏱️ Esse código expira em <strong>15 minutos</strong>.
           </p>
-          <div style="background: #f1f5f9; border-radius: 14px; padding: 18px; margin: 20px 0; border-left: 4px solid #18191D;">
-            <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #64748b;">Seus dados de acesso:</p>
-            <p style="margin: 4px 0; font-size: 14px;"><strong>E-mail:</strong> {email}</p>
-            <p style="margin: 4px 0; font-size: 14px;"><strong>Senha:</strong> {password}</p>
-          </div>
-          <div style="text-align: center; margin-top: 24px;">
-            <a href="https://apporganizeai.com.br" style="display: inline-block; background: #18191D; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 28px; border-radius: 12px;">Acessar Meu Painel →</a>
-          </div>
+          <p style="font-size: 12px; color: #64748b; line-height: 1.5; margin-top: 24px; border-top: 1px solid #f1f5f9; padding-top: 16px;">
+            Se você não tentou criar uma conta no Organize Aí, ignore este e-mail tranquilamente.
+          </p>
         </div>
         <div style="background: #f8fafc; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #f1f5f9;">
           © 2026 Organize Aí • apporganizeai.com.br
@@ -220,36 +281,70 @@ def send_welcome_email(email, name, password):
     """
     return send_system_email(email, subject, html)
 
-def send_password_recovery_email(email, name, password):
-    subject = "🔑 Recuperação de Senha - Organize Aí"
+def send_password_reset_code_email(email, name, code):
+    subject = f"🔑 Código de recuperação de senha: {code} - Organize Aí"
     html = f"""
     <!DOCTYPE html>
     <html>
     <head><meta charset="utf-8"></head>
-    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b;">
-      <div style="max-width: 540px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
-        <div style="background: #18191D; padding: 24px; text-align: center; color: #ffffff;">
-          <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">Organize Aí</h1>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b; margin: 0;">
+      <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+        <div style="background: #18191D; padding: 26px 24px; text-align: center; color: #ffffff;">
+          <h1 style="margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.5px;">Organize Aí</h1>
           <p style="margin: 4px 0 0 0; font-size: 13px; color: #94a3b8;">Recuperação de Acesso</p>
         </div>
-        <div style="padding: 28px;">
+        <div style="padding: 32px 28px; text-align: center;">
           <h2 style="font-size: 18px; font-weight: 700; margin-top: 0; color: #0f172a;">Olá, {name}!</h2>
-          <p style="font-size: 14px; line-height: 1.6; color: #475569;">
-            Recebemos uma solicitação de recuperação de senha para a sua conta no <strong>Organize Aí</strong>.
+          <p style="font-size: 14px; line-height: 1.6; color: #475569; margin-bottom: 24px;">
+            Recebemos uma solicitação para redefinir a sua senha. Digite o código de 6 dígitos abaixo na tela de recuperação:
           </p>
-          <div style="background: #f1f5f9; border-radius: 14px; padding: 18px; margin: 20px 0; border-left: 4px solid #10b981;">
-            <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #64748b;">Sua senha cadastrada é:</p>
-            <p style="margin: 4px 0; font-size: 20px; font-weight: 800; color: #0f172a; letter-spacing: 1px;">{password}</p>
+          
+          <div style="background: #fef2f2; border-radius: 16px; padding: 20px; margin: 20px 0; border: 2px dashed #fca5a5; display: inline-block; min-width: 220px;">
+            <span style="font-size: 34px; font-weight: 900; letter-spacing: 8px; color: #b91c1c; font-family: monospace;">{code}</span>
           </div>
-          <p style="font-size: 13px; color: #64748b; line-height: 1.5;">
-            Você já pode utilizar essa senha para entrar no seu painel.
+
+          <p style="font-size: 12px; color: #94a3b8; margin-top: 14px;">
+            ⏱️ Esse código expira em <strong>15 minutos</strong>.
           </p>
-          <div style="text-align: center; margin-top: 24px;">
-            <a href="https://apporganizeai.com.br" style="display: inline-block; background: #18191D; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 28px; border-radius: 12px;">Entrar no Organize Aí</a>
+          <p style="font-size: 12px; color: #64748b; line-height: 1.5; margin-top: 24px; border-top: 1px solid #f1f5f9; padding-top: 16px;">
+            Se você não solicitou a redefinição de senha, nenhuma ação é necessária. Sua senha atual continua segura.
+          </p>
+        </div>
+        <div style="background: #f8fafc; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #f1f5f9;">
+          © 2026 Organize Aí • apporganizeai.com.br
+        </div>
+      </div>
+    </body>
+    </html>
+    """
+    return send_system_email(email, subject, html)
+
+def send_welcome_email(email, name):
+    subject = "🎉 Bem-vindo ao Organize Aí! Sua conta está ativada"
+    html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"></head>
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b; margin: 0;">
+      <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 20px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
+        <div style="background: #18191D; padding: 26px 24px; text-align: center; color: #ffffff;">
+          <h1 style="margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.5px;">Organize Aí</h1>
+          <p style="margin: 4px 0 0 0; font-size: 13px; color: #94a3b8;">Finanças Pessoais & Inteligência de Gastos</p>
+        </div>
+        <div style="padding: 30px 26px;">
+          <h2 style="font-size: 18px; font-weight: 700; margin-top: 0; color: #0f172a;">Parabéns, {name}! 🎉</h2>
+          <p style="font-size: 14px; line-height: 1.6; color: #334155;">
+            Sua conta no <strong>Organize Aí</strong> foi confirmada e ativada com sucesso!
+          </p>
+          <p style="font-size: 13px; line-height: 1.6; color: #475569;">
+            Agora você tem um espaço seguro para acompanhar suas contas fixas, faturas de cartão com subcompras detalhadas, gastos diários no Débito & PIX e caixinhas para guardar dinheiro.
+          </p>
+          <div style="text-align: center; margin: 28px 0 16px 0;">
+            <a href="https://apporganizeai.com.br" style="display: inline-block; background: #18191D; color: #ffffff; text-decoration: none; font-weight: 700; font-size: 14px; padding: 14px 32px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">Acessar Meu Painel →</a>
           </div>
         </div>
         <div style="background: #f8fafc; padding: 16px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #f1f5f9;">
-          Se você não solicitou este e-mail, pode desconsiderá-lo tranquilamente.
+          © 2026 Organize Aí • apporganizeai.com.br
         </div>
       </div>
     </body>
@@ -779,8 +874,8 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
         elif self.path == "/api/admin/send-test-email":
             target = req.get("email") or "daviicruz95@gmail.com"
             name = req.get("name") or "Davi Cruz"
-            send_welcome_email(target, name, "senha-teste-123")
-            return self.send_json_response({"success": True, "message": f"E-mail de teste disparado para {target}!"})
+            send_verification_email(target, name, "123456")
+            return self.send_json_response({"success": True, "message": f"E-mail de teste com código disparado para {target}!"})
 
         # 0. AUTH ENDPOINTS
         if self.path == "/api/auth/register":
@@ -795,7 +890,7 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json_response({"error": turnstile_err}, 400)
 
             if not email or not password:
-                return self.send_json_response({"error": "Informe e-mail e senha."}, 400)
+                return self.send_json_response({"error": "Informe seu nome, e-mail e senha."}, 400)
 
             # 2. Strong Password Validation
             is_strong, pwd_err = validate_strong_password(password)
@@ -803,30 +898,104 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json_response({"error": pwd_err}, 400)
 
             users = get_users()
-            if any(u.get("email", "").lower() == email for u in users):
-                return self.send_json_response({"error": "Este e-mail já está cadastrado."}, 400)
+            existing_user = next((u for u in users if u.get("email", "").lower() == email), None)
+            
+            # Se já existir e já estiver verificado, avisa que já possui conta
+            if existing_user and existing_user.get("email_verified", True):
+                return self.send_json_response({"error": "Este e-mail já está cadastrado. Faça login ou recupere sua senha."}, 400)
 
-            new_user_id = f"usr-{int(datetime.now().timestamp()*1000)}"
-            new_user = {
-                "id": new_user_id,
-                "name": name,
+            code = f"{secrets.randbelow(900000) + 100000}"
+            expires_at = int(time.time() + 900) # 15 minutos
+
+            if existing_user:
+                # Atualiza os dados de registro não verificado anterior
+                existing_user["name"] = name
+                existing_user["password"] = hash_password(password)
+                existing_user["verification_code"] = code
+                existing_user["verification_expires"] = expires_at
+                existing_user["last_code_sent_at"] = int(time.time())
+                existing_user["email_verified"] = False
+                save_users(users)
+                user_target = existing_user
+            else:
+                new_user_id = f"usr-{int(datetime.now().timestamp()*1000)}"
+                new_user = {
+                    "id": new_user_id,
+                    "name": name,
+                    "email": email,
+                    "password": hash_password(password),
+                    "role": "user",
+                    "avatar": "",
+                    "email_verified": False,
+                    "verification_code": code,
+                    "verification_expires": expires_at,
+                    "last_code_sent_at": int(time.time()),
+                    "created_at": datetime.now().isoformat()
+                }
+                users.append(new_user)
+                save_users(users)
+                # Inicializa base vazia isolada para o usuário
+                blank_data = create_blank_user_data(name)
+                save_data(blank_data, new_user_id)
+                user_target = new_user
+
+            # Envia e-mail de verificação com código de 6 dígitos
+            send_verification_email(email, name, code)
+
+            return self.send_json_response({
+                "success": True,
+                "needsVerification": True,
                 "email": email,
-                "password": password,
-                "role": "user",
-                "avatar": ""
-            }
-            users.append(new_user)
+                "message": f"Enviamos um código de 6 dígitos para {email}. Digite-o para ativar sua conta."
+            })
+
+        elif self.path == "/api/auth/verify-code":
+            email = req.get("email", "").strip().lower()
+            code = req.get("code", "").strip()
+
+            if not email or not code:
+                return self.send_json_response({"error": "Informe o e-mail e o código de 6 dígitos."}, 400)
+
+            users = get_users()
+            user = next((u for u in users if u.get("email", "").lower() == email), None)
+            if not user:
+                return self.send_json_response({"error": "Nenhuma conta encontrada com este e-mail."}, 404)
+
+            # Já verificado?
+            if user.get("email_verified", True) and not user.get("verification_code"):
+                return self.send_json_response({
+                    "success": True,
+                    "user": sanitize_user(user),
+                    "token": user["id"],
+                    "message": "Sua conta já está ativada!"
+                })
+
+            # Verifica expiração
+            if time.time() > user.get("verification_expires", 0):
+                return self.send_json_response({"error": "O código de verificação expirou. Clique em reenviar código."}, 400)
+
+            stored_code = str(user.get("verification_code", "")).strip()
+            if not stored_code or not hmac.compare_digest(stored_code, code):
+                return self.send_json_response({"error": "Código incorreto. Por favor, confira os números digitados."}, 400)
+
+            # Ativa a conta com sucesso
+            user["email_verified"] = True
+            user.pop("verification_code", None)
+            user.pop("verification_expires", None)
+            user.pop("last_code_sent_at", None)
             save_users(users)
-            # Initialize empty isolated data
-            blank_data = create_blank_user_data(name)
-            save_data(blank_data, new_user_id)
 
-            # Send welcome & confirmation email
-            send_welcome_email(email, name, password)
+            # Dispara e-mail de boas-vindas
+            send_welcome_email(user["email"], user.get("name", "Usuário"))
 
-            return self.send_json_response({"success": True, "user": new_user, "token": new_user_id})
+            return self.send_json_response({
+                "success": True,
+                "user": sanitize_user(user),
+                "token": user["id"],
+                "message": "Conta confirmada e ativada com sucesso!"
+            })
 
-        elif self.path == "/api/auth/forgot-password":
+        elif self.path == "/api/auth/resend-code":
             email = req.get("email", "").strip().lower()
             if not email:
                 return self.send_json_response({"error": "Informe o seu e-mail cadastrado."}, 400)
@@ -836,11 +1005,95 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json_response({"error": "Nenhuma conta cadastrada com este e-mail."}, 404)
 
-            # Send email with current password
-            send_password_recovery_email(user["email"], user.get("name", "Usuário"), user.get("password", ""))
+            if user.get("email_verified", True) and not user.get("verification_code"):
+                return self.send_json_response({"error": "Sua conta já está confirmada. Você já pode fazer login."}, 400)
+
+            # Cooldown de 60 segundos
+            now = int(time.time())
+            if now - user.get("last_code_sent_at", 0) < 60:
+                restante = 60 - (now - user.get("last_code_sent_at", 0))
+                return self.send_json_response({"error": f"Aguarde {restante} segundos para solicitar um novo código."}, 429)
+
+            code = f"{secrets.randbelow(900000) + 100000}"
+            user["verification_code"] = code
+            user["verification_expires"] = now + 900
+            user["last_code_sent_at"] = now
+            save_users(users)
+
+            send_verification_email(user["email"], user.get("name", "Usuário"), code)
+            return self.send_json_response({"success": True, "message": "Novo código de confirmação enviado para seu e-mail!"})
+
+        elif self.path == "/api/auth/forgot-password":
+            email = req.get("email", "").strip().lower()
+            turnstile_token = req.get("turnstileToken", "").strip()
+
+            if TURNSTILE_SECRET_KEY or turnstile_token:
+                is_valid_turnstile, turnstile_err = verify_turnstile_token(turnstile_token, self.client_address[0])
+                if not is_valid_turnstile:
+                    return self.send_json_response({"error": turnstile_err}, 400)
+
+            if not email:
+                return self.send_json_response({"error": "Informe o seu e-mail cadastrado."}, 400)
+
+            users = get_users()
+            user = next((u for u in users if u.get("email", "").lower() == email), None)
+            if not user:
+                return self.send_json_response({"error": "Nenhuma conta cadastrada com este e-mail."}, 404)
+
+            now = int(time.time())
+            if now - user.get("last_reset_sent_at", 0) < 60:
+                restante = 60 - (now - user.get("last_reset_sent_at", 0))
+                return self.send_json_response({"error": f"Aguarde {restante} segundos para solicitar outro código."}, 429)
+
+            reset_code = f"{secrets.randbelow(900000) + 100000}"
+            user["reset_code"] = reset_code
+            user["reset_expires"] = now + 900 # 15 minutos
+            user["last_reset_sent_at"] = now
+            save_users(users)
+
+            # Envia e-mail seguro com código de redefinição
+            send_password_reset_code_email(user["email"], user.get("name", "Usuário"), reset_code)
             return self.send_json_response({
                 "success": True,
-                "message": f"Sua senha foi enviada com sucesso para o e-mail {user['email']}!"
+                "email": user["email"],
+                "message": f"Código de recuperação enviado para {user['email']}!"
+            })
+
+        elif self.path == "/api/auth/reset-password":
+            email = req.get("email", "").strip().lower()
+            code = req.get("code", "").strip()
+            new_password = req.get("newPassword", "").strip()
+
+            if not email or not code or not new_password:
+                return self.send_json_response({"error": "Preencha o e-mail, código e a nova senha."}, 400)
+
+            users = get_users()
+            user = next((u for u in users if u.get("email", "").lower() == email), None)
+            if not user:
+                return self.send_json_response({"error": "Usuário não encontrado."}, 404)
+
+            if time.time() > user.get("reset_expires", 0):
+                return self.send_json_response({"error": "O código de recuperação expirou. Solicite um novo código."}, 400)
+
+            stored_reset = str(user.get("reset_code", "")).strip()
+            if not stored_reset or not hmac.compare_digest(stored_reset, code):
+                return self.send_json_response({"error": "Código de recuperação incorreto."}, 400)
+
+            # Valida política de senha forte
+            is_strong, pwd_err = validate_strong_password(new_password)
+            if not is_strong:
+                return self.send_json_response({"error": pwd_err}, 400)
+
+            # Atualiza para o novo hash seguro
+            user["password"] = hash_password(new_password)
+            user.pop("reset_code", None)
+            user.pop("reset_expires", None)
+            user.pop("last_reset_sent_at", None)
+            save_users(users)
+
+            return self.send_json_response({
+                "success": True,
+                "message": "Sua senha foi redefinida com sucesso! Você já pode entrar com a nova senha."
             })
 
         elif self.path == "/api/auth/login":
@@ -848,14 +1101,16 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             password = req.get("password", "").strip()
             turnstile_token = req.get("turnstileToken", "").strip()
 
-            # Cloudflare Turnstile Check (se token enviado ou se chave secreta configurada)
+            # Cloudflare Turnstile Check
             if TURNSTILE_SECRET_KEY or turnstile_token:
                 is_valid_turnstile, turnstile_err = verify_turnstile_token(turnstile_token, self.client_address[0])
                 if not is_valid_turnstile:
                     return self.send_json_response({"error": turnstile_err}, 400)
 
+            if not email or not password:
+                return self.send_json_response({"error": "Informe seu e-mail e senha."}, 400)
+
             users = get_users()
-            # If Davi/Nathalie or master
             is_master_email = email in ["davi@organizeai.com", "daviicruz95@gmail.com", "davi", "nathalie", "admin"]
             user = next((u for u in users if u.get("email", "").lower() == email), None)
 
@@ -865,11 +1120,37 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             if not user:
                 return self.send_json_response({"error": "E-mail ou senha incorretos."}, 401)
 
-            # Check password (allow initial master access if matching or first setup)
-            if user.get("password") and user.get("password") != password and not (is_master_email and password in ["123", "admin", "organize"]):
-                return self.send_json_response({"error": "Senha incorreta."}, 401)
+            # Verifica senha criptografada (com suporte a contas legadas e master)
+            pwd_ok = verify_password(user.get("password"), password)
+            if not pwd_ok and is_master_email and password in ["123", "admin", "organize"]:
+                pwd_ok = True
 
-            return self.send_json_response({"success": True, "user": user, "token": user["id"]})
+            if not pwd_ok:
+                return self.send_json_response({"error": "E-mail ou senha incorretos."}, 401)
+
+            # Migração automática: se a senha salva ainda estiver em texto puro, converte para hash seguro
+            if not str(user.get("password", "")).startswith("pbkdf2:sha256:"):
+                user["password"] = hash_password(password)
+                save_users(users)
+
+            # Se o usuário foi criado com fluxo de confirmação e ainda não verificou o e-mail:
+            if user.get("email_verified") is False:
+                # Se o código expirou, gera um novo e reenvia
+                if time.time() > user.get("verification_expires", 0):
+                    code = f"{secrets.randbelow(900000) + 100000}"
+                    user["verification_code"] = code
+                    user["verification_expires"] = int(time.time() + 900)
+                    user["last_code_sent_at"] = int(time.time())
+                    save_users(users)
+                    send_verification_email(user["email"], user.get("name", "Usuário"), code)
+
+                return self.send_json_response({
+                    "error": "Por favor, confirme seu e-mail com o código de 6 dígitos para ativar sua conta.",
+                    "needsVerification": True,
+                    "email": user["email"]
+                }, 403)
+
+            return self.send_json_response({"success": True, "user": sanitize_user(user), "token": user["id"]})
 
         elif self.path == "/api/auth/pair":
             user_id = self.get_user_id(req)
@@ -920,12 +1201,12 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                 is_strong, pwd_err = validate_strong_password(new_pwd)
                 if not is_strong:
                     return self.send_json_response({"error": pwd_err}, 400)
-                user["password"] = new_pwd
+                user["password"] = hash_password(new_pwd)
             if "avatar" in req:
                 user["avatar"] = req["avatar"].strip()
 
             save_users(users)
-            return self.send_json_response({"success": True, "user": user})
+            return self.send_json_response({"success": True, "user": sanitize_user(user)})
 
         # NORMAL DATA OPERATIONS (TIED TO USER_ID)
         user_id = self.get_user_id(req)

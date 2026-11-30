@@ -521,27 +521,85 @@
         </button>
       </div>
 
-      <!-- Forgot Password View (Hidden by default) -->
+      <!-- Verification View (Código de 6 dígitos) -->
+      <div id="verificationView" class="hidden space-y-4">
+        <div class="text-center">
+          <div class="w-12 h-12 bg-emerald-50 text-emerald-700 rounded-2xl flex items-center justify-center text-xl mx-auto mb-2 font-bold">
+            🛡️
+          </div>
+          <h3 class="text-base font-extrabold text-ink">Confirmar Ativação de Conta</h3>
+          <p class="text-xs text-ink-muted mt-1">
+            Enviamos um código de segurança de 6 dígitos para:
+          </p>
+          <p id="verifyEmailDisplay" class="text-xs font-bold text-ink mt-0.5 truncate max-w-[280px] mx-auto"></p>
+        </div>
+
+        <div id="verifySuccess" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold text-center"></div>
+        <div id="verifyError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold text-center"></div>
+
+        <div>
+          <label class="block text-xs font-bold text-ink mb-1.5 text-center">Digite o Código de 6 Dígitos</label>
+          <input type="text" id="inputVerifyCode" maxlength="6" inputmode="numeric" pattern="[0-9]*" placeholder="••••••" class="w-full px-4 py-3 rounded-xl border border-line-dark text-2xl font-extrabold text-center tracking-[0.4em] font-mono focus:outline-none focus:border-ink uppercase bg-neutral-50/50">
+        </div>
+
+        <button type="button" id="btnVerifySubmit" onclick="handleVerifyCodeSubmit()" class="w-full py-3 rounded-xl bg-ink text-white font-bold text-sm hover:bg-neutral-800 transition-all cursor-pointer">
+          Confirmar e Ativar Conta →
+        </button>
+
+        <div class="flex items-center justify-between text-xs text-ink-muted pt-1 px-1">
+          <button type="button" id="btnResendCode" onclick="handleResendCodeSubmit()" class="text-emerald-700 hover:text-emerald-800 font-semibold hover:underline cursor-pointer">
+            Reenviar código
+          </button>
+          <button type="button" onclick="hideVerificationView()" class="hover:text-ink font-semibold cursor-pointer">
+            ← Voltar para o Login
+          </button>
+        </div>
+      </div>
+
+      <!-- Forgot Password View (2 passos seguros) -->
       <div id="forgotPasswordView" class="hidden space-y-4">
         <div class="text-center">
           <div class="w-12 h-12 bg-emerald-50 text-emerald-700 rounded-2xl flex items-center justify-center text-xl mx-auto mb-2 font-bold">
             🔑
           </div>
           <h3 class="text-base font-extrabold text-ink">Recuperar Minha Senha</h3>
-          <p class="text-xs text-ink-muted mt-1">Informe seu e-mail cadastrado e enviaremos sua senha de acesso na hora.</p>
+          <p class="text-xs text-ink-muted mt-1">Enviaremos um código de 6 dígitos para você redefinir sua senha com segurança.</p>
         </div>
 
         <div id="forgotSuccess" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold text-center"></div>
         <div id="forgotError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold text-center"></div>
 
-        <div>
-          <label class="block text-xs font-bold text-ink mb-1">Seu E-mail Cadastrado</label>
-          <input type="email" id="inputForgotEmail" placeholder="seu@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
+        <!-- Passo 1: Digitar E-mail -->
+        <div id="forgotStep1" class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-ink mb-1">Seu E-mail Cadastrado</label>
+            <input type="email" id="inputForgotEmail" placeholder="seu@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
+          </div>
+          <button type="button" id="btnForgotSubmit" onclick="handleForgotPasswordSubmit()" class="w-full py-3 rounded-xl bg-ink text-white font-bold text-sm hover:bg-neutral-800 transition-all cursor-pointer">
+            Enviar Código de Recuperação
+          </button>
         </div>
 
-        <button type="button" id="btnForgotSubmit" onclick="handleForgotPasswordSubmit()" class="w-full py-3 rounded-xl bg-ink text-white font-bold text-sm hover:bg-neutral-800 transition-all cursor-pointer">
-          Enviar Minha Senha por E-mail
-        </button>
+        <!-- Passo 2: Digitar Código e Nova Senha -->
+        <div id="forgotStep2" class="hidden space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-ink mb-1 text-center">Código de 6 Dígitos Recebido</label>
+            <input type="text" id="inputForgotCode" maxlength="6" inputmode="numeric" placeholder="••••••" class="w-full px-3 py-2 rounded-xl border border-line-dark text-xl font-extrabold text-center tracking-[0.3em] font-mono focus:outline-none focus:border-ink uppercase bg-neutral-50/50">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-ink mb-1">Nova Senha Forte</label>
+            <div class="relative">
+              <input type="password" id="inputForgotNewPassword" placeholder="••••••••" class="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
+              <button type="button" onclick="togglePasswordVisibility('inputForgotNewPassword', 'eyeIconForgot')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink text-sm p-1 rounded-lg">
+                <span id="eyeIconForgot">👁️</span>
+              </button>
+            </div>
+            <p class="text-[11px] text-ink-muted mt-1">Mínimo 8 caracteres (maiúscula, minúscula, número e símbolo).</p>
+          </div>
+          <button type="button" id="btnResetPasswordSubmit" onclick="handleResetPasswordSubmit()" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700 transition-all cursor-pointer">
+            Salvar Nova Senha e Entrar →
+          </button>
+        </div>
 
         <button type="button" onclick="hideForgotPassword()" class="w-full text-center text-xs text-ink-muted hover:text-ink font-semibold py-1">
           ← Voltar para o Login
@@ -784,12 +842,144 @@
       }
     });
 
+    let pendingVerificationEmail = '';
+    let resendCooldownInterval = null;
+
+    function showVerificationView(email) {
+      pendingVerificationEmail = email;
+      document.getElementById('authMainForm').classList.add('hidden');
+      document.getElementById('modalTabsContainer').classList.add('hidden');
+      document.getElementById('forgotPasswordView').classList.add('hidden');
+      
+      const vView = document.getElementById('verificationView');
+      vView.classList.remove('hidden');
+      
+      document.getElementById('verifyEmailDisplay').textContent = email;
+      document.getElementById('verifyError').classList.add('hidden');
+      document.getElementById('verifySuccess').classList.add('hidden');
+      
+      const codeInput = document.getElementById('inputVerifyCode');
+      codeInput.value = '';
+      setTimeout(() => codeInput.focus(), 100);
+      
+      startResendCooldown(60);
+    }
+
+    function hideVerificationView() {
+      if (resendCooldownInterval) clearInterval(resendCooldownInterval);
+      document.getElementById('verificationView').classList.add('hidden');
+      document.getElementById('authMainForm').classList.remove('hidden');
+      document.getElementById('modalTabsContainer').classList.remove('hidden');
+      initTurnstile();
+    }
+
+    function startResendCooldown(seconds) {
+      if (resendCooldownInterval) clearInterval(resendCooldownInterval);
+      const resendBtn = document.getElementById('btnResendCode');
+      if (!resendBtn) return;
+      resendBtn.disabled = true;
+      let left = seconds;
+      resendBtn.textContent = `Reenviar código (${left}s)`;
+      resendBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+      resendCooldownInterval = setInterval(() => {
+        left--;
+        if (left <= 0) {
+          clearInterval(resendCooldownInterval);
+          resendBtn.disabled = false;
+          resendBtn.textContent = 'Reenviar código';
+          resendBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        } else {
+          resendBtn.textContent = `Reenviar código (${left}s)`;
+        }
+      }, 1000);
+    }
+
+    async function handleVerifyCodeSubmit() {
+      const code = document.getElementById('inputVerifyCode').value.trim();
+      const errBox = document.getElementById('verifyError');
+      const succBox = document.getElementById('verifySuccess');
+      const btn = document.getElementById('btnVerifySubmit');
+
+      errBox.classList.add('hidden');
+      succBox.classList.add('hidden');
+
+      if (!code || code.length < 6) {
+        errBox.textContent = 'Digite o código de confirmação completo (6 dígitos).';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = 'Validando código...';
+
+      try {
+        const res = await fetch('/api/auth/verify-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: pendingVerificationEmail, code })
+        });
+        const data = await res.json();
+        if (data.success && data.user) {
+          succBox.innerHTML = '<strong>Conta ativada com sucesso!</strong> Entrando no painel...';
+          succBox.classList.remove('hidden');
+          const remember = document.getElementById('checkRememberMe') ? document.getElementById('checkRememberMe').checked : true;
+          localStorage.setItem('organizeai_user', JSON.stringify(data.user));
+          localStorage.setItem('organizeai_token', data.token);
+          localStorage.setItem('organizeai_remember', remember ? 'true' : 'false');
+          setTimeout(() => {
+            window.location.href = '/app';
+          }, 800);
+        } else {
+          errBox.textContent = data.error || 'Código incorreto ou expirado. Tente novamente.';
+          errBox.classList.remove('hidden');
+          btn.disabled = false;
+          btn.innerText = 'Confirmar e Ativar Conta →';
+        }
+      } catch (err) {
+        errBox.textContent = 'Erro ao conectar ao servidor.';
+        errBox.classList.remove('hidden');
+        btn.disabled = false;
+        btn.innerText = 'Confirmar e Ativar Conta →';
+      }
+    }
+
+    async function handleResendCodeSubmit() {
+      const errBox = document.getElementById('verifyError');
+      const succBox = document.getElementById('verifySuccess');
+      errBox.classList.add('hidden');
+      succBox.classList.add('hidden');
+
+      try {
+        const res = await fetch('/api/auth/resend-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: pendingVerificationEmail })
+        });
+        const data = await res.json();
+        if (data.success) {
+          succBox.textContent = 'Novo código de 6 dígitos enviado! Verifique sua caixa de entrada e spam.';
+          succBox.classList.remove('hidden');
+          startResendCooldown(60);
+        } else {
+          errBox.textContent = data.error || 'Erro ao reenviar código.';
+          errBox.classList.remove('hidden');
+        }
+      } catch (e) {
+        errBox.textContent = 'Erro de conexão ao reenviar código.';
+        errBox.classList.remove('hidden');
+      }
+    }
+
     function showForgotPassword() {
       document.getElementById('authMainForm').classList.add('hidden');
       document.getElementById('modalTabsContainer').classList.add('hidden');
+      document.getElementById('verificationView').classList.add('hidden');
       document.getElementById('forgotPasswordView').classList.remove('hidden');
       document.getElementById('forgotSuccess').classList.add('hidden');
       document.getElementById('forgotError').classList.add('hidden');
+      document.getElementById('forgotStep1').classList.remove('hidden');
+      document.getElementById('forgotStep2').classList.add('hidden');
       
       const currentEmail = document.getElementById('inputEmail').value.trim();
       if (currentEmail) {
@@ -801,6 +991,7 @@
       document.getElementById('forgotPasswordView').classList.add('hidden');
       document.getElementById('authMainForm').classList.remove('hidden');
       document.getElementById('modalTabsContainer').classList.remove('hidden');
+      initTurnstile();
     }
 
     async function handleForgotPasswordSubmit() {
@@ -819,7 +1010,7 @@
       }
 
       btn.disabled = true;
-      btn.innerText = 'Enviando...';
+      btn.innerText = 'Enviando código...';
 
       try {
         const res = await fetch('/api/auth/forgot-password', {
@@ -829,20 +1020,81 @@
         });
         const data = await res.json();
         if (data.success) {
-          succBox.innerHTML = `<strong>Sucesso!</strong> ${data.message || 'Sua senha foi enviada para o seu e-mail.'}`;
+          succBox.innerHTML = `<strong>Código enviado!</strong> Digite o código de 6 dígitos enviado para ${data.email || email} e sua nova senha:`;
           succBox.classList.remove('hidden');
-          btn.innerText = 'Senha Enviada!';
+          document.getElementById('forgotStep1').classList.add('hidden');
+          document.getElementById('forgotStep2').classList.remove('hidden');
+          setTimeout(() => document.getElementById('inputForgotCode').focus(), 100);
         } else {
           errBox.textContent = data.error || 'Não encontramos nenhuma conta com este e-mail.';
           errBox.classList.remove('hidden');
           btn.disabled = false;
-          btn.innerText = 'Enviar Minha Senha por E-mail';
+          btn.innerText = 'Enviar Código de Recuperação';
         }
       } catch (err) {
         errBox.textContent = 'Erro ao conectar ao servidor. Tente novamente.';
         errBox.classList.remove('hidden');
         btn.disabled = false;
-        btn.innerText = 'Enviar Minha Senha por E-mail';
+        btn.innerText = 'Enviar Código de Recuperação';
+      }
+    }
+
+    async function handleResetPasswordSubmit() {
+      const email = document.getElementById('inputForgotEmail').value.trim();
+      const code = document.getElementById('inputForgotCode').value.trim();
+      const newPassword = document.getElementById('inputForgotNewPassword').value.trim();
+      const errBox = document.getElementById('forgotError');
+      const succBox = document.getElementById('forgotSuccess');
+      const btn = document.getElementById('btnResetPasswordSubmit');
+
+      errBox.classList.add('hidden');
+      succBox.classList.add('hidden');
+
+      if (!code || code.length < 6) {
+        errBox.textContent = 'Digite o código de recuperação de 6 dígitos.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      if (!newPassword || newPassword.length < 8) {
+        errBox.textContent = 'A nova senha deve ter no mínimo 8 caracteres com maiúscula, número e símbolo.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = 'Salvando nova senha...';
+
+      try {
+        const res = await fetch('/api/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code, newPassword })
+        });
+        const data = await res.json();
+        if (data.success) {
+          succBox.innerHTML = `<strong>Sucesso!</strong> ${data.message}`;
+          succBox.classList.remove('hidden');
+          document.getElementById('forgotStep2').classList.add('hidden');
+          setTimeout(() => {
+            hideForgotPassword();
+            switchAuthTab('login');
+            document.getElementById('inputEmail').value = email;
+            document.getElementById('inputPassword').value = '';
+            document.getElementById('authSuccess').textContent = 'Senha alterada com sucesso! Digite sua nova senha para entrar.';
+            document.getElementById('authSuccess').classList.remove('hidden');
+          }, 1500);
+        } else {
+          errBox.textContent = data.error || 'Código incorreto ou expirado.';
+          errBox.classList.remove('hidden');
+          btn.disabled = false;
+          btn.innerText = 'Salvar Nova Senha e Entrar →';
+        }
+      } catch (err) {
+        errBox.textContent = 'Erro ao conectar ao servidor.';
+        errBox.classList.remove('hidden');
+        btn.disabled = false;
+        btn.innerText = 'Salvar Nova Senha e Entrar →';
       }
     }
 
@@ -901,6 +1153,10 @@
           localStorage.setItem('organizeai_token', data.token);
           localStorage.setItem('organizeai_remember', remember ? 'true' : 'false');
           window.location.href = '/app';
+        } else if (data.needsVerification) {
+          btn.disabled = false;
+          btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Criar Conta Gratuita';
+          showVerificationView(data.email || email);
         } else {
           errBox.textContent = data.error || 'Erro na autenticação. Tente novamente.';
           errBox.classList.remove('hidden');
