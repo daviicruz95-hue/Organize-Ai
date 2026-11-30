@@ -1219,6 +1219,17 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                 user["age"] = req["age"]
             if "password" in req and req["password"].strip():
                 new_pwd = req["password"].strip()
+                current_pwd = req.get("currentPassword", "").strip()
+
+                if not current_pwd:
+                    return self.send_json_response({"error": "Para definir uma nova senha, informe a sua senha atual."}, 400)
+
+                if not verify_password(user.get("password"), current_pwd):
+                    return self.send_json_response({"error": "A senha atual informada está incorreta."}, 400)
+
+                if current_pwd == new_pwd:
+                    return self.send_json_response({"error": "A nova senha deve ser diferente da senha atual."}, 400)
+
                 is_strong, pwd_err = validate_strong_password(new_pwd)
                 if not is_strong:
                     return self.send_json_response({"error": pwd_err}, 400)

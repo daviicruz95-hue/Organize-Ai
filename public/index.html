@@ -1269,9 +1269,20 @@
         <!-- SECTION 2: SEGURANÇA & SENHA -->
         <div id="profileSecSecurity" class="hidden space-y-3.5">
           <div>
-            <label class="font-bold text-slate-700 block mb-1">Nova Senha</label>
+            <label class="font-bold text-slate-700 block mb-1">Senha Atual</label>
             <div class="relative">
-              <input type="password" id="formProfilePassword" placeholder="Deixe em branco para manter a atual" class="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-slate-800 rounded-xl px-3 py-2 pr-9 text-slate-800 focus:outline-none transition">
+              <input type="password" id="formProfileCurrentPassword" placeholder="Sua senha atual de acesso" class="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-slate-800 rounded-xl px-3 py-2 pr-9 text-slate-800 focus:outline-none transition">
+              <button type="button" onclick="togglePasswordVisibility('formProfileCurrentPassword', 'profileCurrentEyeIcon')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs p-1">
+                <span id="profileCurrentEyeIcon">👁️</span>
+              </button>
+            </div>
+            <p class="text-[10px] text-slate-400 mt-0.5">Obrigatória para confirmar que é você alterando a senha.</p>
+          </div>
+
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">Nova Senha Forte</label>
+            <div class="relative">
+              <input type="password" id="formProfilePassword" placeholder="Digite sua nova senha segura" class="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-slate-800 rounded-xl px-3 py-2 pr-9 text-slate-800 focus:outline-none transition">
               <button type="button" onclick="togglePasswordVisibility('formProfilePassword', 'profileEyeIcon')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs p-1">
                 <span id="profileEyeIcon">👁️</span>
               </button>
@@ -1817,6 +1828,7 @@
       document.getElementById('formProfileCity').value = currentUser.city || '';
       document.getElementById('formProfileState').value = currentUser.state || '';
       document.getElementById('formProfilePhone').value = currentUser.phone || '';
+      if (document.getElementById('formProfileCurrentPassword')) document.getElementById('formProfileCurrentPassword').value = '';
       document.getElementById('formProfilePassword').value = '';
       
       const box = document.getElementById('profilePasswordStrengthBox');
@@ -1909,16 +1921,25 @@
       const city = document.getElementById('formProfileCity').value.trim();
       const state = document.getElementById('formProfileState').value.trim();
       const phone = document.getElementById('formProfilePhone').value.trim();
+      const currentPassword = document.getElementById('formProfileCurrentPassword')?.value.trim() || '';
       const password = document.getElementById('formProfilePassword').value.trim();
       const btn = document.getElementById('btnSaveProfile');
       const msg = document.getElementById('profileMsg');
 
       if (password) {
+        if (!currentPassword) {
+          msg.textContent = 'Por favor, informe a sua senha atual para definir uma nova.';
+          msg.className = 'p-2.5 rounded-xl text-xs font-bold text-rose-800 bg-rose-50 border border-rose-200 block text-center';
+          switchProfileTab('security');
+          document.getElementById('formProfileCurrentPassword')?.focus();
+          return;
+        }
         const isStrong = checkProfilePasswordStrength(password);
         if (!isStrong) {
           msg.textContent = 'A nova senha precisa ter no mínimo 8 caracteres, com letra maiúscula, número e símbolo (@, #, $...).';
           msg.className = 'p-2.5 rounded-xl text-xs font-bold text-rose-800 bg-rose-50 border border-rose-200 block text-center';
           switchProfileTab('security');
+          document.getElementById('formProfilePassword')?.focus();
           return;
         }
       }
@@ -1953,6 +1974,7 @@
             birthDate,
             age,
             phone,
+            currentPassword,
             password 
           })
         });
