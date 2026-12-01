@@ -673,34 +673,34 @@ def get_user_file_path(user_id):
         return os.path.join(USERS_DIR, f"data_family_{u['familyId']}.json")
     return os.path.join(USERS_DIR, f"data_{user_id}.json")
 
+MONTH_NAMES = [
+    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+]
+
 def create_blank_user_data(user_name):
+    now = datetime.now()
+    curr_m_id = now.strftime("%Y-%m")
+    curr_m_name = MONTH_NAMES[now.month - 1]
     return {
-        "activeMonth": "2026-11",
+        "activeMonth": curr_m_id,
+        "savingsBoxes": [],
         "savingsGoal": {
             "targetAmount": 1000.0,
-            "description": "Minha Meta de Poupança",
-            "boxes": [
-                {"id": "box-1", "name": "Reserva de Emergência", "amount": 0.0, "target": 5000.0, "icon": "🛡️"},
-                {"id": "box-2", "name": "Cofrinho / Sonhos", "amount": 0.0, "target": 2000.0, "icon": "🐷"}
-            ]
+            "description": "Minha Meta de Poupança"
         },
         "futureInstallments": [],
         "months": [
             {
-                "id": "2026-11",
-                "name": "Novembro",
-                "year": 2026,
+                "id": curr_m_id,
+                "name": curr_m_name,
+                "year": now.year,
                 "reserve": 0.0,
                 "incomes": [],
                 "expenses": []
             }
         ]
     }
-
-MONTH_NAMES = [
-    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
-]
 
 def get_next_month_info(curr_id):
     year, month = map(int, curr_id.split("-"))
@@ -954,7 +954,7 @@ def load_data(user_id=MASTER_USER_ID):
         return d
     except Exception as e:
         print(f"⚠️ [Data] Erro ao carregar dados do usuário {user_id}: {e}", flush=True)
-        d = {"activeMonth": "2026-11", "months": [], "futureInstallments": [], "savingsGoal": {}}
+        d = create_blank_user_data(u_name)
         ensure_cadernos(d, u_name)
         ensure_future_months(d, user_id=user_id, months_ahead=2)
         return d
@@ -1483,8 +1483,10 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                 }
                 users.append(new_user)
                 save_users(users)
-                # Inicializa base vazia isolada para o usuário
+                # Inicializa base vazia isolada para o usuário já no mês corrente
                 blank_data = create_blank_user_data(name)
+                ensure_cadernos(blank_data, name)
+                ensure_future_months(blank_data, user_id=new_user_id, months_ahead=2)
                 save_data(blank_data, new_user_id)
                 user_target = new_user
 

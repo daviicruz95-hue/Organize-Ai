@@ -2565,7 +2565,7 @@
     }
 
     let appData = null;
-    let activeMonthId = '2026-11';
+    let activeMonthId = new Date().toISOString().slice(0, 7);
     let chartDoughnut = null;
     let chartBar = null;
     let activeTab = 'caderno';
