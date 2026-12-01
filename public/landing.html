@@ -116,7 +116,7 @@
           Entrar
         </button>
         <button onclick="openModal('register')" class="text-xs sm:text-sm font-semibold px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-ink text-white hover:bg-neutral-800 transition-all shadow-sm active:scale-95 whitespace-nowrap">
-          Começar Grátis
+          Cadastro
         </button>
       </div>
     </div>
@@ -141,7 +141,7 @@
       <!-- CTA Buttons -->
       <div class="flex flex-col sm:flex-row items-center justify-center gap-3 mb-10">
         <button onclick="openModal('register')" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-ink text-white font-bold text-base hover:bg-neutral-800 shadow-md hover:shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2">
-          <span>Começar Agora Grátis</span>
+          <span>Cadastro</span>
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
         </button>
         <button onclick="openModal('login')" class="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-white border border-line-dark text-ink font-semibold text-base hover:bg-neutral-50 shadow-xs transition-all flex items-center justify-center gap-2">
@@ -476,7 +476,7 @@
         </p>
         <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
           <button onclick="openModal('register')" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-white text-ink font-bold text-sm hover:bg-neutral-100 transition-all shadow-sm active:scale-95">
-            Criar Minha Conta Grátis
+            Cadastro
           </button>
           <button onclick="openModal('login')" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-neutral-800 text-white font-semibold text-sm hover:bg-neutral-700 transition-all">
             Fazer Login
@@ -517,7 +517,7 @@
           Entrar
         </button>
         <button id="tabRegister" onclick="switchAuthTab('register')" class="flex-1 py-2 text-xs font-bold rounded-xl text-ink-muted hover:text-ink transition-all">
-          Criar Conta
+          Cadastro
         </button>
       </div>
 
@@ -649,91 +649,105 @@
         <div id="authError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold text-center"></div>
         <div id="authSuccess" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold text-center"></div>
 
-        <div id="nameField" class="hidden">
-          <label class="block text-xs font-bold text-ink mb-1">Seu Nome</label>
-          <input type="text" id="inputName" placeholder="Ex: Davi Cruz" class="w-full px-3.5 py-2.5 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
-        </div>
+        <!-- ETAPA 1 (CADASTRO): TRAVA OBRIGATÓRIA DE CÓDIGO DE CONVITE -->
+        <div id="referralContainer" class="hidden space-y-2 pt-0.5">
+          <div class="p-3 rounded-2xl bg-neutral-50 border border-line-dark space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="block text-xs font-bold text-ink">
+                Código de Convite Exclusivo
+              </label>
+              <button type="button" id="btnResetInvite" onclick="resetInviteGate()" class="hidden text-[11px] text-ink-muted hover:text-ink font-semibold underline cursor-pointer">
+                Trocar código
+              </button>
+            </div>
+            <div class="relative">
+              <input type="text" id="inputReferralCode" placeholder="Digite seu código de convite" maxlength="16" oninput="handleInviteCodeInput(this.value)" onkeydown="if(event.key==='Enter' && !isInviteUnlocked){event.preventDefault(); validateInviteGate();}" class="w-full px-3.5 py-2.5 text-sm font-mono uppercase font-bold tracking-wider rounded-xl border border-line-dark focus:outline-none focus:border-ink placeholder:font-sans placeholder:font-normal placeholder:tracking-normal bg-white">
+              <span id="inviteStatusIcon" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm"></span>
+            </div>
+            <!-- Live Invite Feedback -->
+            <div id="inviteFeedbackMsg" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded-xl transition-all"></div>
+          </div>
 
-        <div>
-          <label class="block text-xs font-bold text-ink mb-1">E-mail</label>
-          <input type="email" id="inputEmail" required placeholder="seu@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
-        </div>
+          <button type="button" id="btnValidateInviteGate" onclick="validateInviteGate()" class="w-full py-3 rounded-xl bg-ink text-white font-bold text-sm hover:bg-neutral-800 transition-all cursor-pointer">
+            Validar Convite e Liberar Cadastro →
+          </button>
 
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-xs font-bold text-ink">Senha</label>
-            <button type="button" id="btnForgotTrigger" onclick="showForgotPassword()" class="text-[11px] text-emerald-700 hover:text-emerald-800 font-semibold hover:underline cursor-pointer">
-              Esqueceu a senha?
+          <div id="waitlistHintRow" class="text-center pt-1">
+            <button type="button" onclick="showWaitlistView()" class="text-xs text-emerald-700 hover:text-emerald-800 font-semibold hover:underline cursor-pointer">
+              Não recebeu um convite? Entrar na Lista de Espera VIP
             </button>
           </div>
-          <div class="relative">
-            <input type="password" id="inputPassword" required placeholder="••••••••" class="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
-            <button type="button" onclick="togglePasswordVisibility('inputPassword', 'eyeIcon')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink text-sm p-1 rounded-lg">
-              <span id="eyeIcon">👁️</span>
-            </button>
-          </div>
-
-          <!-- Password Strength Indicator (Register mode) -->
-          <div id="passwordStrengthBox" class="hidden mt-2 p-3 bg-neutral-50 border border-line-dark rounded-xl text-xs space-y-1.5 transition-all">
-            <div class="flex items-center justify-between font-semibold text-ink text-[11px] mb-1">
-              <span>Força da Senha:</span>
-              <span id="strengthText" class="text-rose-600 font-bold">Fraca</span>
-            </div>
-            <div class="w-full h-1.5 bg-neutral-200 rounded-full overflow-hidden mb-2">
-              <div id="strengthBar" class="h-full w-1/4 bg-rose-500 transition-all duration-300"></div>
-            </div>
-            <div class="grid grid-cols-2 gap-1.5 text-[11px] text-ink-muted">
-              <div id="ruleLength" class="flex items-center gap-1.5">
-                <span id="iconLength" class="text-xs text-neutral-400">⚪</span> <span>8+ caracteres</span>
-              </div>
-              <div id="ruleUpper" class="flex items-center gap-1.5">
-                <span id="iconUpper" class="text-xs text-neutral-400">⚪</span> <span>Letra maiúscula</span>
-              </div>
-              <div id="ruleNumber" class="flex items-center gap-1.5">
-                <span id="iconNumber" class="text-xs text-neutral-400">⚪</span> <span>Pelo menos 1 número</span>
-              </div>
-              <div id="ruleSpecial" class="flex items-center gap-1.5">
-                <span id="iconSpecial" class="text-xs text-neutral-400">⚪</span> <span>Símbolo (@, #, $, ...)</span>
-              </div>
-            </div>
-          </div>
         </div>
 
-        <!-- Referral / Invite Code Input (Mandatory in Register mode) -->
-        <div id="referralContainer" class="hidden space-y-1 pt-0.5">
-          <div class="flex items-center justify-between">
-            <label class="block text-xs font-bold text-ink flex items-center gap-1.5">
-              <span>🎟️ Código de Convite</span>
-              <span class="text-[10px] text-emerald-800 bg-emerald-100 font-bold px-2 py-0.5 rounded-full">Exclusivo</span>
+        <!-- ETAPA 2 (LOGIN OU CADASTRO DESBLOQUEADO) -->
+        <div id="credentialsFieldsContainer" class="space-y-3.5">
+          <div id="nameField" class="hidden">
+            <label class="block text-xs font-bold text-ink mb-1">Seu Nome</label>
+            <input type="text" id="inputName" placeholder="Seu nome completo" class="w-full px-3.5 py-2.5 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-ink mb-1">E-mail</label>
+            <input type="email" id="inputEmail" required placeholder="seu@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-bold text-ink">Senha</label>
+              <button type="button" id="btnForgotTrigger" onclick="showForgotPassword()" class="text-[11px] text-emerald-700 hover:text-emerald-800 font-semibold hover:underline cursor-pointer">
+                Esqueceu a senha?
+              </button>
+            </div>
+            <div class="relative">
+              <input type="password" id="inputPassword" required placeholder="••••••••" class="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-line-dark text-sm focus:outline-none focus:border-ink">
+              <button type="button" onclick="togglePasswordVisibility('inputPassword', 'eyeIcon')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink text-sm p-1 rounded-lg">
+                <span id="eyeIcon">👁️</span>
+              </button>
+            </div>
+
+            <!-- Password Strength Indicator (Register mode) -->
+            <div id="passwordStrengthBox" class="hidden mt-2 p-3 bg-neutral-50 border border-line-dark rounded-xl text-xs space-y-1.5 transition-all">
+              <div class="flex items-center justify-between font-semibold text-ink text-[11px] mb-1">
+                <span>Força da Senha:</span>
+                <span id="strengthText" class="text-rose-600 font-bold">Fraca</span>
+              </div>
+              <div class="w-full h-1.5 bg-neutral-200 rounded-full overflow-hidden mb-2">
+                <div id="strengthBar" class="h-full w-1/4 bg-rose-500 transition-all duration-300"></div>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5 text-[11px] text-ink-muted">
+                <div id="ruleLength" class="flex items-center gap-1.5">
+                  <span id="iconLength" class="text-xs text-neutral-400">⚪</span> <span>8+ caracteres</span>
+                </div>
+                <div id="ruleUpper" class="flex items-center gap-1.5">
+                  <span id="iconUpper" class="text-xs text-neutral-400">⚪</span> <span>Letra maiúscula</span>
+                </div>
+                <div id="ruleNumber" class="flex items-center gap-1.5">
+                  <span id="iconNumber" class="text-xs text-neutral-400">⚪</span> <span>Pelo menos 1 número</span>
+                </div>
+                <div id="ruleSpecial" class="flex items-center gap-1.5">
+                  <span id="iconSpecial" class="text-xs text-neutral-400">⚪</span> <span>Símbolo (@, #, $, ...)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cloudflare Turnstile Anti-Bot Protection -->
+          <div id="turnstileRow" class="flex flex-col items-center justify-center pt-1 min-h-[66px]">
+            <div id="turnstileWidget"></div>
+          </div>
+
+          <!-- Remember Me (Lembrar de Mim) -->
+          <div id="rememberMeRow" class="flex items-center justify-between pt-0.5">
+            <label class="flex items-center gap-2 cursor-pointer text-xs text-ink-muted hover:text-ink font-medium select-none">
+              <input type="checkbox" id="checkRememberMe" checked class="w-4 h-4 rounded border-line-dark text-ink focus:ring-ink accent-emerald-600">
+              <span>Lembrar de mim (manter conectado)</span>
             </label>
-            <button type="button" onclick="showWaitlistView()" class="text-[11px] text-emerald-700 hover:text-emerald-800 font-semibold hover:underline cursor-pointer">
-              Não tem convite?
-            </button>
           </div>
-          <div class="relative">
-            <input type="text" id="inputReferralCode" placeholder="Ex: DAVI100" maxlength="12" oninput="handleInviteCodeInput(this.value)" class="w-full px-3.5 py-2.5 text-sm font-mono uppercase font-bold tracking-wider rounded-xl border border-line-dark focus:outline-none focus:border-ink placeholder:font-sans placeholder:font-normal placeholder:tracking-normal bg-neutral-50/50">
-            <span id="inviteStatusIcon" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm"></span>
-          </div>
-          <!-- Live Invite Feedback -->
-          <div id="inviteFeedbackMsg" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded-xl transition-all"></div>
-        </div>
 
-        <!-- Cloudflare Turnstile Anti-Bot Protection -->
-        <div id="turnstileRow" class="flex flex-col items-center justify-center pt-1 min-h-[66px]">
-          <div id="turnstileWidget"></div>
+          <button type="submit" id="btnAuthSubmit" class="w-full py-3 rounded-xl bg-ink text-white font-bold text-sm hover:bg-neutral-800 transition-all mt-2 cursor-pointer">
+            Entrar no Organize Aí
+          </button>
         </div>
-
-        <!-- Remember Me (Lembrar de Mim) -->
-        <div id="rememberMeRow" class="flex items-center justify-between pt-0.5">
-          <label class="flex items-center gap-2 cursor-pointer text-xs text-ink-muted hover:text-ink font-medium select-none">
-            <input type="checkbox" id="checkRememberMe" checked class="w-4 h-4 rounded border-line-dark text-ink focus:ring-ink accent-emerald-600">
-            <span>Lembrar de mim (manter conectado)</span>
-          </label>
-        </div>
-
-        <button type="submit" id="btnAuthSubmit" class="w-full py-3 rounded-xl bg-ink text-white font-bold text-sm hover:bg-neutral-800 transition-all mt-2 cursor-pointer">
-          Entrar no Organize Aí
-        </button>
       </form>
 
       <p class="text-center text-[11px] text-ink-muted mt-4">
@@ -925,10 +939,143 @@
     }
 
     let inviteCheckTimer = null;
+    let isInviteUnlocked = false;
+    let validatedInviteCode = '';
+
+    function unlockRegisterForm(code, referrerName, remaining, isUnlimited) {
+      isInviteUnlocked = true;
+      validatedInviteCode = code;
+
+      const refInput = document.getElementById('inputReferralCode');
+      const icon = document.getElementById('inviteStatusIcon');
+      const msg = document.getElementById('inviteFeedbackMsg');
+      const btnGate = document.getElementById('btnValidateInviteGate');
+      const btnReset = document.getElementById('btnResetInvite');
+      const waitlistHint = document.getElementById('waitlistHintRow');
+      const credsBox = document.getElementById('credentialsFieldsContainer');
+
+      if (refInput) {
+        refInput.value = code;
+        refInput.readOnly = true;
+      }
+      if (icon) icon.textContent = '✓';
+      if (msg) {
+        const vagas = isUnlimited ? 'Acesso Oficial' : `${remaining} vaga(s) restante(s)`;
+        msg.innerHTML = `Convite de <strong>${referrerName}</strong> validado (${vagas}). Preencha seus dados abaixo.`;
+        msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 block';
+      }
+      if (btnGate) btnGate.classList.add('hidden');
+      if (btnReset) btnReset.classList.remove('hidden');
+      if (waitlistHint) waitlistHint.classList.add('hidden');
+      if (credsBox) credsBox.classList.remove('hidden');
+
+      document.getElementById('inputName')?.setAttribute('required', 'required');
+      document.getElementById('inputEmail')?.setAttribute('required', 'required');
+      document.getElementById('inputPassword')?.setAttribute('required', 'required');
+      initTurnstile();
+      setTimeout(() => document.getElementById('inputName')?.focus(), 80);
+    }
+
+    function resetInviteGate() {
+      isInviteUnlocked = false;
+      validatedInviteCode = '';
+      localStorage.removeItem('organizeai_referral');
+
+      const refInput = document.getElementById('inputReferralCode');
+      const icon = document.getElementById('inviteStatusIcon');
+      const msg = document.getElementById('inviteFeedbackMsg');
+      const btnGate = document.getElementById('btnValidateInviteGate');
+      const btnReset = document.getElementById('btnResetInvite');
+      const waitlistHint = document.getElementById('waitlistHintRow');
+      const credsBox = document.getElementById('credentialsFieldsContainer');
+
+      if (refInput) {
+        refInput.readOnly = false;
+        refInput.value = '';
+      }
+      if (icon) icon.textContent = '';
+      if (msg) { msg.textContent = ''; msg.className = 'hidden'; }
+      if (btnGate) btnGate.classList.remove('hidden');
+      if (btnReset) btnReset.classList.add('hidden');
+      if (waitlistHint) waitlistHint.classList.remove('hidden');
+      if (credsBox && currentAuthMode === 'register') credsBox.classList.add('hidden');
+
+      document.getElementById('inputName')?.removeAttribute('required');
+      document.getElementById('inputEmail')?.removeAttribute('required');
+      document.getElementById('inputPassword')?.removeAttribute('required');
+      setTimeout(() => refInput?.focus(), 60);
+    }
+
+    async function validateInviteGate(explicitCode = null) {
+      const refInput = document.getElementById('inputReferralCode');
+      const code = (explicitCode !== null ? explicitCode : (refInput ? refInput.value : '')).trim().toUpperCase();
+      const icon = document.getElementById('inviteStatusIcon');
+      const msg = document.getElementById('inviteFeedbackMsg');
+      const btnGate = document.getElementById('btnValidateInviteGate');
+
+      if (!code) {
+        if (msg) {
+          msg.textContent = 'Digite o código de convite que você recebeu para continuar.';
+          msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-900 border border-rose-200 block';
+        }
+        refInput?.focus();
+        return false;
+      }
+
+      if (icon) icon.textContent = '...';
+      if (btnGate) {
+        btnGate.disabled = true;
+        btnGate.innerText = 'Validando convite...';
+      }
+
+      try {
+        const res = await fetch(`/api/auth/check-invite?code=${encodeURIComponent(code)}`);
+        const data = await res.json();
+        if (data.valid) {
+          unlockRegisterForm(code, data.referrerName, data.remaining, data.isUnlimited);
+          return true;
+        } else if (data.exhausted) {
+          isInviteUnlocked = false;
+          if (icon) icon.textContent = '!';
+          if (msg) {
+            msg.innerHTML = `Os convites deste código já foram todos utilizados. <a href="javascript:showWaitlistView()" class="underline font-bold text-amber-900">Entrar na Lista VIP →</a>`;
+            msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 block';
+          }
+          return false;
+        } else {
+          isInviteUnlocked = false;
+          if (icon) icon.textContent = '✕';
+          if (msg) {
+            msg.innerHTML = `Código de convite inválido. Confira com quem te convidou ou <a href="javascript:showWaitlistView()" class="underline font-bold text-rose-900">entre na Lista VIP</a>.`;
+            msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-900 border border-rose-200 block';
+          }
+          return false;
+        }
+      } catch (e) {
+        if (icon) icon.textContent = '';
+        if (msg) {
+          msg.textContent = 'Erro ao verificar código. Tente novamente.';
+          msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-900 border border-rose-200 block';
+        }
+        return false;
+      } finally {
+        if (btnGate) {
+          btnGate.disabled = false;
+          btnGate.innerText = 'Validar Convite e Liberar Cadastro →';
+        }
+      }
+    }
+
     function handleInviteCodeInput(val) {
       const code = val.trim().toUpperCase();
       const icon = document.getElementById('inviteStatusIcon');
       const msg = document.getElementById('inviteFeedbackMsg');
+
+      if (isInviteUnlocked && code !== validatedInviteCode) {
+        isInviteUnlocked = false;
+        document.getElementById('credentialsFieldsContainer')?.classList.add('hidden');
+        document.getElementById('btnValidateInviteGate')?.classList.remove('hidden');
+      }
 
       if (!code) {
         if (icon) icon.textContent = '';
@@ -936,38 +1083,13 @@
         return;
       }
 
-      if (icon) icon.textContent = '⏳';
-
       if (inviteCheckTimer) clearTimeout(inviteCheckTimer);
-      inviteCheckTimer = setTimeout(async () => {
-        try {
-          const res = await fetch(`/api/auth/check-invite?code=${encodeURIComponent(code)}`);
-          const data = await res.json();
-          if (data.valid) {
-            if (icon) icon.textContent = '✅';
-            if (msg) {
-              const vagas = data.isUnlimited ? 'Acesso Oficial' : `${data.remaining} vaga(s) restante(s)`;
-              msg.innerHTML = `✅ Convite VIP de <strong>${data.referrerName}</strong> ativo! (${vagas})`;
-              msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 block';
-            }
-            localStorage.setItem('organizeai_referral', code);
-          } else if (data.exhausted) {
-            if (icon) icon.textContent = '⚠️';
-            if (msg) {
-              msg.innerHTML = `⚠️ <strong>Convites esgotados!</strong> Os convites deste código já foram utilizados. <a href="javascript:showWaitlistView()" class="underline font-bold text-amber-900">Entrar na Lista VIP →</a>`;
-              msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 block';
-            }
-          } else {
-            if (icon) icon.textContent = '❌';
-            if (msg) {
-              msg.innerHTML = `❌ Código não encontrado. Confira com seu amigo ou <a href="javascript:showWaitlistView()" class="underline font-bold text-rose-900">entre na Lista VIP</a>.`;
-              msg.className = 'mt-1 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-900 border border-rose-200 block';
-            }
-          }
-        } catch (e) {
-          if (icon) icon.textContent = '';
-        }
-      }, 350);
+      if (code.length >= 6) {
+        inviteCheckTimer = setTimeout(() => { validateInviteGate(code); }, 450);
+      } else {
+        if (icon) icon.textContent = '';
+        if (msg) { msg.textContent = ''; msg.className = 'hidden'; }
+      }
     }
 
     function switchAuthTab(tab) {
@@ -991,20 +1113,29 @@
       document.getElementById('rememberMeRow').classList.toggle('hidden', !isLogin);
       document.getElementById('passwordStrengthBox').classList.toggle('hidden', isLogin);
       document.getElementById('referralContainer')?.classList.toggle('hidden', isLogin);
-      document.getElementById('btnAuthSubmit').innerText = isLogin ? 'Entrar no Organize Aí' : 'Criar Conta com Convite';
+      document.getElementById('btnAuthSubmit').innerText = isLogin ? 'Entrar no Organize Aí' : 'Finalizar Cadastro →';
       document.getElementById('authError').classList.add('hidden');
       document.getElementById('authSuccess').classList.add('hidden');
 
-      if (!isLogin) {
-        checkPasswordStrength(document.getElementById('inputPassword').value);
-        const refInput = document.getElementById('inputReferralCode');
-        const savedRef = localStorage.getItem('organizeai_referral') || '';
-        if (refInput && !refInput.value && savedRef) {
-          refInput.value = savedRef;
-          handleInviteCodeInput(savedRef);
+      const credsBox = document.getElementById('credentialsFieldsContainer');
+      if (isLogin) {
+        if (credsBox) credsBox.classList.remove('hidden');
+        document.getElementById('inputName')?.removeAttribute('required');
+        document.getElementById('inputEmail')?.setAttribute('required', 'required');
+        document.getElementById('inputPassword')?.setAttribute('required', 'required');
+        initTurnstile();
+      } else {
+        if (isInviteUnlocked && validatedInviteCode) {
+          if (credsBox) credsBox.classList.remove('hidden');
+          document.getElementById('inputName')?.setAttribute('required', 'required');
+          document.getElementById('inputEmail')?.setAttribute('required', 'required');
+          document.getElementById('inputPassword')?.setAttribute('required', 'required');
+          checkPasswordStrength(document.getElementById('inputPassword').value);
+          initTurnstile();
+        } else {
+          resetInviteGate();
         }
       }
-      initTurnstile();
     }
 
     document.getElementById('inputPassword').addEventListener('input', (e) => {
@@ -1291,6 +1422,22 @@
       const password = document.getElementById('inputPassword').value.trim();
       const name = document.getElementById('inputName').value.trim();
 
+      // Referral code gate (mandatory & pre-validated for register)
+      let referralCode = '';
+      if (currentAuthMode === 'register') {
+        const refInput = document.getElementById('inputReferralCode');
+        referralCode = (validatedInviteCode || (refInput ? refInput.value.trim().toUpperCase() : '')).trim().toUpperCase();
+        if (!isInviteUnlocked || !referralCode) {
+          const unlocked = await validateInviteGate(referralCode);
+          if (!unlocked) {
+            errBox.innerHTML = `O Organize Aí é exclusivo para convidados. Valide seu código de convite antes de criar conta.<br><button type="button" onclick="showWaitlistView()" class="mt-2 inline-block px-3.5 py-1.5 rounded-xl bg-ink text-white font-bold text-xs hover:bg-neutral-800 transition">Não tenho convite (Entrar na Lista VIP) →</button>`;
+            errBox.classList.remove('hidden');
+            refInput?.focus();
+            return;
+          }
+        }
+      }
+
       // Validate strong password on client before sending
       if (currentAuthMode === 'register') {
         const isStrong = checkPasswordStrength(password);
@@ -1308,19 +1455,6 @@
       let turnstileToken = currentTurnstileToken;
       if (typeof turnstile !== 'undefined' && turnstileWidgetId !== null) {
         turnstileToken = turnstile.getResponse(turnstileWidgetId) || currentTurnstileToken;
-      }
-
-      // Referral code handling (mandatory for register)
-      let referralCode = '';
-      if (currentAuthMode === 'register') {
-        const refInput = document.getElementById('inputReferralCode');
-        referralCode = refInput ? refInput.value.trim().toUpperCase() : '';
-        if (!referralCode) {
-          errBox.innerHTML = `O Organize Aí é exclusivo para convidados.<br><button type="button" onclick="showWaitlistView()" class="mt-2 inline-block px-3.5 py-1.5 rounded-xl bg-ink text-white font-bold text-xs hover:bg-neutral-800 transition">Não tenho convite (Entrar na Lista VIP) →</button>`;
-          errBox.classList.remove('hidden');
-          refInput?.focus();
-          return;
-        }
       }
 
       const endpoint = currentAuthMode === 'login' ? '/api/auth/login' : '/api/auth/register';
@@ -1343,7 +1477,7 @@
           window.location.href = '/app';
         } else if (data.needsVerification) {
           btn.disabled = false;
-          btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Criar Conta com Convite';
+          btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Finalizar Cadastro →';
           showVerificationView(data.email || email);
         } else {
           let errorHtml = data.error || 'Erro na autenticação. Tente novamente.';
@@ -1353,7 +1487,7 @@
           errBox.innerHTML = errorHtml;
           errBox.classList.remove('hidden');
           btn.disabled = false;
-          btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Criar Conta com Convite';
+          btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Finalizar Cadastro →';
           if (typeof turnstile !== 'undefined' && turnstileWidgetId !== null) {
             turnstile.reset(turnstileWidgetId);
           }
@@ -1362,7 +1496,7 @@
         errBox.textContent = 'Erro ao conectar ao servidor.';
         errBox.classList.remove('hidden');
         btn.disabled = false;
-        btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Criar Conta com Convite';
+        btn.innerText = currentAuthMode === 'login' ? 'Entrar no Organize Aí' : 'Finalizar Cadastro →';
         if (typeof turnstile !== 'undefined' && turnstileWidgetId !== null) {
           turnstile.reset(turnstileWidgetId);
         }
@@ -1402,15 +1536,14 @@
           const refParam = urlParams.get('ref') || urlParams.get('r');
           if (refParam) {
             const cleanRef = refParam.toUpperCase().trim();
-            localStorage.setItem('organizeai_referral', cleanRef);
             openModal('register');
             setTimeout(() => {
               const refInput = document.getElementById('inputReferralCode');
               if (refInput) {
                 refInput.value = cleanRef;
-                handleInviteCodeInput(cleanRef);
+                validateInviteGate(cleanRef);
               }
-            }, 150);
+            }, 120);
           } else if (urlParams.get('account_deleted') === 'true') {
             openModal('login');
             setTimeout(() => {

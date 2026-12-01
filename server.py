@@ -626,7 +626,7 @@ def get_users():
                     "password": "123",
                     "role": "master",
                     "avatar": "",
-                    "referralCode": "DAVI100"
+                    "referralCode": "DAVI303"
                 }
             ]
         }
@@ -1153,7 +1153,7 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             users = get_users()
             user = next((u for u in users if u["id"] == user_id), None)
             if not user:
-                user = {"id": MASTER_USER_ID, "name": "Davi & Nathalie", "email": "davi@organizeai.com", "role": "master", "avatar": "", "referralCode": "DAVI100"}
+                user = {"id": MASTER_USER_ID, "name": "Davi & Nathalie", "email": "davi@organizeai.com", "role": "master", "avatar": "", "referralCode": "DAVI303"}
             self.send_json_response({"success": True, "user": sanitize_user(user, users)})
         elif clean_path == "/api/auth/config":
             self.send_json_response({
@@ -1169,21 +1169,11 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json_response({"valid": False, "error": "Informe o código de convite."})
 
             users = get_users()
-            master_codes = {"ORGANIZAI", "VIPDAVI", "VIP2026", "DAVI100", "ORGANIZA"}
-            if code in master_codes:
-                return self.send_json_response({
-                    "valid": True,
-                    "code": code,
-                    "referrerName": "Organize Aí (Fundador)",
-                    "isUnlimited": True,
-                    "remaining": 999
-                })
-
             referrer = next((u for u in users if u.get("referralCode", "").upper() == code), None)
             if not referrer:
                 return self.send_json_response({
                     "valid": False,
-                    "error": "Código de convite não encontrado. Confira com seu amigo."
+                    "error": "Código de convite não encontrado. Confira com quem te convidou."
                 })
 
             if is_admin_user(referrer):
@@ -1426,24 +1416,15 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
             referral_input = req.get("referralCode", "").strip().upper()
             if not referral_input:
                 return self.send_json_response({
-                    "error": "O Organize Aí é exclusivo para convidados. Por favor, insira o código de convite de um amigo ou entre na Lista de Espera VIP.",
+                    "error": "O Organize Aí é exclusivo para convidados. Por favor, insira o código de convite de um membro ou entre na Lista de Espera VIP.",
                     "requiresInvite": True
                 }, 400)
 
-            # Lista de códigos mestres ilimitados do sistema/fundador
-            master_codes = {"ORGANIZAI", "VIPDAVI", "VIP2026", "DAVI100", "ORGANIZA"}
-            referrer = None
-
-            if referral_input in master_codes:
-                referrer = next((u for u in users if is_admin_user(u)), None)
-                if not referrer:
-                    referrer = {"id": MASTER_USER_ID, "name": "Davi Cruz", "role": "master"}
-            else:
-                referrer = next((u for u in users if u.get("referralCode", "").upper() == referral_input), None)
+            referrer = next((u for u in users if u.get("referralCode", "").upper() == referral_input), None)
 
             if not referrer:
                 return self.send_json_response({
-                    "error": f"O código de convite '{referral_input}' não foi encontrado. Confira com seu amigo ou entre na Lista de Espera VIP.",
+                    "error": f"O código de convite '{referral_input}' não foi encontrado. Confira com quem te convidou ou entre na Lista de Espera VIP.",
                     "invalidInvite": True
                 }, 400)
 
