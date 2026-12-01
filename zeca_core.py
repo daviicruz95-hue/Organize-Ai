@@ -1037,20 +1037,44 @@ def undo_last_zeca_action(
     )
 
 
+def build_welcome_intro(name: str = "amigo", linked: bool = True, is_group: bool = False) -> str:
+    first = (name or "amigo").strip().split()[0]
+    if is_group:
+        return (
+            "*Olá. Eu sou o Zeca, assistente financeiro do Organize Aí.*\n\n"
+            "Eu ajudo vocês a registrarem e acompanharem as contas da casa sem planilhas nem esforço. "
+            "Tudo o que cada um enviar por aqui — em texto, áudio ou foto — vai direto para o caderno correspondente no painel.\n\n"
+            "Grupo conectado. Toquem em *Começar* abaixo para ver como usar e os comandos disponíveis."
+        )
+    if linked:
+        return (
+            f"*Olá, {first}. Eu sou o Zeca, seu assistente financeiro do Organize Aí.*\n\n"
+            "Eu existo para tirar o peso de planilhas e anotações do seu dia a dia. "
+            "Sempre que você fizer um gasto, uma compra parcelada ou receber um valor, basta me avisar por aqui — em texto, áudio ou foto de comprovante — que eu registro tudo automaticamente no seu caderno, faturas e saldo em conta.\n\n"
+            "Sua conta já está conectada e pronta para uso. Toque em *Começar* abaixo para ver os exemplos e atalhos."
+        )
+    return (
+        f"*Olá, {first}. Eu sou o Zeca, seu assistente financeiro do Organize Aí.*\n\n"
+        "Eu registro seus gastos por texto, áudio ou foto de comprovante e atualizo seus cadernos, faturas de cartão e caixinhas em tempo real.\n\n"
+        "Para vincular sua conta antes de começar, acesse apporganizeai.com.br, abra \"Fale com o Zeca\" e clique em \"Conectar Telegram\"."
+    )
+
+
 def build_help_reply() -> str:
     return (
-        "*Zeca — Organize Aí*\n\n"
-        "Você pode mandar gastos por *texto, áudio ou foto* de comprovante/boleto:\n\n"
-        "*Para lançar gastos:*\n"
+        "*Como usar o Zeca — Organize Aí*\n\n"
+        "Envie qualquer lançamento por *texto, áudio ou foto* de comprovante/boleto:\n\n"
+        "*Exemplos de lançamento:*\n"
         "• \"Almoço 35 no Pix\"\n"
         "• \"Farmácia 68,90 no crédito\"\n"
-        "• \"Tênis 400 em 4x no cartão\"\n\n"
-        "*Comandos rápidos:*\n"
-        "• /resumo — Resumo do mês e projeção\n"
-        "• /fatura — Total das faturas de cartão\n"
-        "• /extrato — Extrato por período (7, 15, 20 ou 30 dias)\n"
-        "• #saldo (ou /saldo) — Conta corrente + caixinhas guardadas\n"
-        "• /desfazer — Apagar o último lançamento"
+        "• \"Tênis 400 em 4x no cartão\" (lança as próximas parcelas automaticamente)\n\n"
+        "*Atalhos disponíveis:*\n"
+        "• /resumo — Resumo do mês e projeção de saldo\n"
+        "• /fatura — Total detalhado das faturas de cartão\n"
+        "• /extrato — Entradas e saídas por período (7, 15, 20 ou 30 dias)\n"
+        "• #saldo (ou /saldo) — Disponível em conta + caixinhas guardadas\n"
+        "• /desfazer — Apagar o último lançamento\n"
+        "• /desconectar — Remover o vínculo desta conta"
     )
 
 
@@ -1307,6 +1331,14 @@ def _build_extrato_period_keyboard() -> dict:
     }
 
 
+def _build_welcome_keyboard() -> dict:
+    return {
+        "inline_keyboard": [
+            [{"text": "Começar", "callback_data": "welcome_guide"}]
+        ]
+    }
+
+
 def _inline_keyboard_for_result(res: dict) -> dict | None:
     intent = res.get("intent")
     if intent == "expense_committed":
@@ -1330,6 +1362,12 @@ def handle_telegram_update(update: dict):
         chat_id = msg_obj.get("chat", {}).get("id")
         from_id = cb.get("from", {}).get("id")
         user = resolve_user_by_telegram(chat_id, from_user_id=from_id)
+
+        if cb_data == "welcome_guide":
+            telegram_api_call("answerCallbackQuery", {"callback_query_id": cb_id})
+            telegram_send_message(chat_id, build_help_reply())
+            return
+
         if not user:
             telegram_api_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Conta não vinculada."})
             return
@@ -1381,31 +1419,28 @@ def handle_telegram_update(update: dict):
     first_name = from_user.get("first_name", "") or "Usuário"
     text = (msg.get("text") or msg.get("caption") or "").strip()
 
-    # Comando de vínculo: /start <codigo>
-    clean_cmd = re.sub(r"^(/start)@\S+", r"\1", text)
-    if clean_cmd.startswith("/start"):
+    # Comando de vínculo / boas-vindas: /start [codigo] ou /boasvindas
+    clean_cmd = re.sub(r"^(/\w+)@\S+", r"\1", text)
+    if clean_cmd.startswith("/start") or clean_cmd.lower() == "/boasvindas":
         parts = clean_cmd.split(maxsplit=1)
-        if len(parts) == 2 and parts[1].strip():
+        if clean_cmd.startswith("/start") and len(parts) == 2 and parts[1].strip():
             ok, result = link_telegram_account(
                 chat_id, username, first_name, parts[1].strip(), is_group=is_group, from_user_id=from_user_id
             )
             if ok:
                 linked_name = result.get("name", first_name)
-                scope_note = "Grupo vinculado com sucesso" if is_group else f"Conta vinculada com sucesso, {linked_name.split()[0]}"
-                telegram_send_message(chat_id, f"*{scope_note}.*\n\n{build_help_reply()}")
+                intro = build_welcome_intro(linked_name, linked=True, is_group=is_group)
+                telegram_send_message(chat_id, intro, reply_markup=_build_welcome_keyboard())
             else:
                 telegram_send_message(chat_id, f"{result}")
             return
 
         existing_user = resolve_user_by_telegram(chat_id, from_user_id=from_user_id)
         if existing_user:
-            telegram_send_message(chat_id, build_help_reply())
+            intro = build_welcome_intro(existing_user.get("name", first_name), linked=True, is_group=is_group)
+            telegram_send_message(chat_id, intro, reply_markup=_build_welcome_keyboard())
         else:
-            telegram_send_message(
-                chat_id,
-                f"Olá, {first_name}. Sou o Zeca do Organize Aí.\n\n"
-                "Para vincular sua conta, acesse apporganizeai.com.br, clique em \"Fale com o Zeca\" e depois em \"Conectar Telegram\".",
-            )
+            telegram_send_message(chat_id, build_welcome_intro(first_name, linked=False, is_group=is_group))
         return
 
     # Resolve usuário dono do chat (em grupo, prioriza quem enviou a mensagem para identificar o caderno correto)
@@ -1414,18 +1449,19 @@ def handle_telegram_update(update: dict):
 
     if not user:
         if not is_group:
-            telegram_send_message(
-                chat_id,
-                "Sua conta do Organize Aí ainda não está vinculada a este Telegram.\n\n"
-                "Acesse apporganizeai.com.br, clique em \"Fale com o Zeca\" e depois em \"Conectar Telegram\".",
-            )
+            telegram_send_message(chat_id, build_welcome_intro(first_name, linked=False, is_group=False))
         return
 
     effective_sender_name = (sender_user.get("name") if sender_user else None) or first_name or user.get("name")
 
-    if text.lower().strip() in ("/desvincular", f"/desvincular@{get_telegram_bot_username().lower()}"):
+    clean_lower = re.sub(r"@\S+$", "", text.lower().strip())
+    if clean_lower in ("/desvincular", "/desconectar", "/sair", "desvincular", "desconectar"):
         unlink_telegram_account(user["id"])
-        telegram_send_message(chat_id, "Telegram desvinculado com sucesso. Gere um novo link no painel quando quiser reconectar.")
+        telegram_send_message(
+            chat_id,
+            "Telegram desconectado com sucesso.\n\n"
+            "Quando quiser reconectar ou testar a entrada novamente, acesse apporganizeai.com.br, abra \"Fale com o Zeca\" e clique em \"Conectar Telegram\".",
+        )
         return
 
     # 2A. Áudio / Nota de Voz
@@ -1524,7 +1560,13 @@ def _telegram_polling_loop():
     if not token:
         return
     uname = get_telegram_bot_username(force_refresh=True)
-    # Atualiza menu de comandos do Telegram incluindo /extrato e /saldo
+    # Atualiza descrição inicial (tela pré-Start) e menu de comandos do Telegram
+    telegram_api_call("setMyDescription", {
+        "description": (
+            "Olá, eu sou o Zeca, seu assistente financeiro do Organize Aí.\n\n"
+            "Mande gastos por texto, áudio ou foto de comprovante/boleto e consulte resumo, faturas, extrato e saldo em conta na hora."
+        )
+    })
     telegram_api_call("setMyCommands", {
         "commands": [
             {"command": "resumo", "description": "Ver resumo completo do mês e projeção"},
@@ -1532,6 +1574,7 @@ def _telegram_polling_loop():
             {"command": "extrato", "description": "Extrato de entradas e saídas (7, 15, 20 ou 30 dias)"},
             {"command": "saldo", "description": "Saldo em conta + valores guardados nas caixinhas"},
             {"command": "desfazer", "description": "Apagar o último lançamento feito"},
+            {"command": "desconectar", "description": "Desvincular sua conta do Telegram"},
             {"command": "ajuda", "description": "Ver exemplos de comandos"},
         ]
     })
