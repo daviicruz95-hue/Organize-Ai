@@ -145,11 +145,11 @@
           <span>Exportar PDF</span>
         </button>
 
-        <!-- WhatsApp Robot Pill -->
-        <a href="/whatsapp" target="_blank" title="Conectar ou gerenciar Robô do WhatsApp (Zeca)" class="flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold px-2.5 py-1.5 md:px-3 md:py-2 rounded-2xl shadow-xs transition active:scale-95 cursor-pointer">
+        <!-- Zeca AI Assistant Pill -->
+        <button type="button" onclick="openQuickModal('text')" title="Falar com o Zeca por áudio, mensagem ou foto de boleto/comprovante" class="flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold px-2.5 py-1.5 md:px-3 md:py-2 rounded-2xl shadow-xs transition active:scale-95 cursor-pointer">
           <span class="text-sm">🤖</span>
-          <span class="hidden lg:inline">Robô WhatsApp</span>
-        </a>
+          <span class="hidden lg:inline">Fale com o Zeca</span>
+        </button>
 
         <!-- User Profile Pill -->
         <button onclick="openProfileModal()" id="btnUserProfile" title="Configurações da Conta e Perfil" class="flex items-center gap-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-bold px-2.5 py-1.5 md:px-3 md:py-2 rounded-2xl shadow-xs transition active:scale-95 cursor-pointer">
@@ -699,18 +699,18 @@
 
   <!-- ==================== MODALS ==================== -->
 
-  <!-- 1. QUICK ENTRY MODAL (AUDIO & TEXT MULTI-ITEM) -->
-  <div id="quickModal" class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 hidden">
-    <div class="bg-white border border-slate-200 rounded-3xl shadow-2xl p-6 md:p-7 max-w-lg w-full space-y-4">
+  <!-- 1. MODAL UNIFICADO: FALE COM O ZECA (ÁUDIO / MENSAGEM / FOTO & BOLETO + TELEGRAM) -->
+  <div id="quickModal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 hidden">
+    <div class="bg-white border border-slate-200 rounded-3xl shadow-2xl p-5 sm:p-6 max-w-lg w-full max-h-[92vh] overflow-y-auto custom-scrollbar space-y-4">
       
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-2xl bg-[#18191D] text-white flex items-center justify-center">
-            <i data-lucide="sparkles" class="w-4 h-4 text-amber-300"></i>
+          <div class="w-10 h-10 rounded-2xl bg-[#18191D] text-white flex items-center justify-center text-lg shadow-xs">
+            🤖
           </div>
           <div>
-            <h3 class="text-base font-bold text-slate-900">Entrada Rápida com IA</h3>
-            <p class="text-xs text-slate-500">Mande áudio ou digite múltiplos itens de uma vez</p>
+            <h3 class="text-base font-extrabold text-slate-900">Fale com o Zeca</h3>
+            <p class="text-[11px] text-slate-500 font-medium">Envie áudio, mensagem ou foto de boleto/comprovante</p>
           </div>
         </div>
         <button onclick="closeQuickModal()" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition cursor-pointer">
@@ -718,29 +718,30 @@
         </button>
       </div>
 
-      <!-- Mode Selector -->
+      <!-- Mode Selector (Espelho do Robô) -->
       <div class="grid grid-cols-3 gap-2">
-        <button onclick="setQuickMode('voice')" id="quickTabVoice" class="py-2 px-3 rounded-xl text-xs font-bold bg-[#18191D] text-white flex items-center justify-center gap-1.5 transition">
+        <button type="button" onclick="setQuickMode('voice')" id="quickTabVoice" class="py-2 px-3 rounded-xl text-xs font-bold bg-[#18191D] text-white flex items-center justify-center gap-1.5 transition cursor-pointer">
           <i data-lucide="mic" class="w-3.5 h-3.5"></i> Áudio
         </button>
-        <button onclick="setQuickMode('text')" id="quickTabText" class="py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center gap-1.5 transition">
-          <i data-lucide="type" class="w-3.5 h-3.5"></i> Texto
+        <button type="button" onclick="setQuickMode('text')" id="quickTabText" class="py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <i data-lucide="message-square" class="w-3.5 h-3.5"></i> Mensagem
         </button>
-        <button onclick="setQuickMode('receipt')" id="quickTabReceipt" class="py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center gap-1.5 transition">
-          <i data-lucide="camera" class="w-3.5 h-3.5"></i> Notinha
+        <button type="button" onclick="setQuickMode('receipt')" id="quickTabReceipt" class="py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <i data-lucide="camera" class="w-3.5 h-3.5"></i> Foto / Boleto
         </button>
       </div>
 
       <!-- Voice Mode Body -->
       <div id="quickVoiceSection" class="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center space-y-3">
-        <p class="text-xs text-slate-500">
-          Diga, por exemplo: <br>
-          <strong class="text-slate-800">"comprei mercado 85, farmácia 42 e gasolina 50"</strong>
+        <p class="text-xs text-slate-600">
+          Toque no microfone e fale naturalmente: <br>
+          <strong class="text-slate-900">"Almoço 45 no Pix"</strong> ou <strong class="text-slate-900">"Resumo do mês"</strong>
         </p>
 
-        <button onclick="toggleSpeechRecording()" id="quickVoiceBtn" class="w-16 h-16 rounded-full bg-[#18191D] hover:bg-slate-800 text-white flex items-center justify-center mx-auto shadow-sm transition active:scale-95 cursor-pointer">
+        <button type="button" onclick="toggleSpeechRecording()" id="quickVoiceBtn" class="w-16 h-16 rounded-full bg-[#18191D] hover:bg-slate-800 text-white flex items-center justify-center mx-auto shadow-md transition active:scale-95 cursor-pointer">
           <i data-lucide="mic" class="w-7 h-7"></i>
         </button>
+        <p id="voiceStatusLabel" class="text-[11px] font-semibold text-slate-500">Toque para começar a gravar</p>
 
         <div id="waveformContainer" class="hidden flex items-center justify-center gap-1.5 h-8">
           <span class="w-1.5 bg-emerald-500 rounded-full wave-bar"></span>
@@ -752,26 +753,131 @@
       </div>
 
       <!-- Text Mode Body -->
-      <div id="quickTextSection" class="hidden space-y-2">
-        <label class="text-xs font-bold text-slate-700">Digite sua frase com valores:</label>
-        <textarea id="quickTextInput" rows="2" placeholder="Ex: mercado ovo 14, café 18 e chocolate 9 no crédito" oninput="parseQuickTextClient(this.value)" class="w-full bg-slate-50 border border-slate-200 focus:bg-white focus:border-slate-400 rounded-2xl p-3 text-xs md:text-sm text-slate-800 focus:outline-none"></textarea>
+      <div id="quickTextSection" class="hidden space-y-2.5">
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="runQuickZecaQuery('Resumo do mês')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer">📊 Resumo do mês</button>
+          <button type="button" onclick="runQuickZecaQuery('Total do cartão')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer">💳 Fatura dos cartões</button>
+          <button type="button" onclick="runQuickZecaQuery('Desfazer último')" class="px-2.5 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition cursor-pointer">🗑️ Desfazer último</button>
+        </div>
+        <div class="flex gap-2">
+          <textarea id="quickTextInput" rows="2" placeholder="Ex: mercado 85 no Pix, farmácia 60 no crédito ou 'quanto gastei?'" oninput="parseQuickTextClient(this.value)" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); sendZecaTextCommand();}" class="flex-1 bg-slate-50 border border-slate-200 focus:bg-white focus:border-slate-500 rounded-2xl p-3 text-xs md:text-sm text-slate-800 focus:outline-none"></textarea>
+        </div>
+        <button type="button" onclick="sendZecaTextCommand()" id="btnSendZecaText" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+          <i data-lucide="send" class="w-3.5 h-3.5"></i>
+          <span>Analisar / Enviar para o Zeca</span>
+        </button>
       </div>
 
-      <!-- Receipt Mode Body -->
-      <div id="quickReceiptSection" class="hidden p-5 rounded-2xl bg-slate-50 border border-slate-200/80 text-center space-y-2">
-        <i data-lucide="receipt" class="w-8 h-8 text-slate-400 mx-auto"></i>
-        <p class="text-xs text-slate-600 font-medium">Tire uma foto ou anexe o cupom fiscal</p>
-        <input type="file" id="receiptFileInput" accept="image/*" capture="environment" onchange="handleReceiptUpload(event)" class="text-xs text-slate-500 file:mr-2 file:py-1 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#18191D] file:text-white cursor-pointer">
+      <!-- Receipt / Boleto / Pix Photo Mode Body -->
+      <div id="quickReceiptSection" class="hidden p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-center space-y-3">
+        <div id="receiptPreviewThumbWrap" class="hidden">
+          <img id="receiptPreviewThumb" src="" alt="Prévia do comprovante" class="max-h-40 mx-auto rounded-xl border border-slate-200 shadow-xs object-contain bg-white" />
+        </div>
+        <div id="receiptEmptyIcon" class="space-y-1">
+          <i data-lucide="receipt" class="w-8 h-8 text-purple-600 mx-auto"></i>
+          <p class="text-xs text-slate-700 font-bold">Envie foto de boleto, nota fiscal ou comprovante Pix</p>
+          <p class="text-[11px] text-slate-500">O Zeca extrai valor, nome e forma de pagamento para você conferir</p>
+        </div>
+        <input type="text" id="receiptCaptionInput" placeholder="Observação opcional (ex: mercado no crédito)" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500" />
+        <div class="grid grid-cols-2 gap-2">
+          <label class="py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition">
+            <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+            <span>Tirar Foto</span>
+            <input type="file" id="receiptCameraInput" accept="image/*" capture="environment" onchange="handleReceiptUpload(event)" class="hidden">
+          </label>
+          <label class="py-2.5 px-3 rounded-xl bg-[#18191D] hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition">
+            <i data-lucide="image" class="w-3.5 h-3.5"></i>
+            <span>Anexar Arquivo</span>
+            <input type="file" id="receiptFileInput" accept="image/*" onchange="handleReceiptUpload(event)" class="hidden">
+          </label>
+        </div>
+        <div id="receiptLoadingBadge" class="hidden text-xs font-bold text-purple-700 flex items-center justify-center gap-1.5">
+          <span class="animate-spin">⏳</span> Zeca analisando imagem...
+        </div>
       </div>
 
-      <!-- Multi-Item Calculation Preview -->
+      <!-- Zeca Conversational Reply Box (Para perguntas / confirmações) -->
+      <div id="zecaReplyBox" class="hidden p-4 rounded-2xl bg-slate-900 text-slate-100 text-xs leading-relaxed space-y-2 shadow-sm">
+        <div class="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-amber-300">
+          <span>🤖 Resposta do Zeca</span>
+          <button type="button" onclick="document.getElementById('zecaReplyBox').classList.add('hidden')" class="text-slate-400 hover:text-white cursor-pointer">Fechar</button>
+        </div>
+        <div id="zecaReplyContent" class="whitespace-pre-line font-medium"></div>
+      </div>
+
+      <!-- Multi-Item Calculation Preview (Texto / Voz simples) -->
       <div id="extractedPreview" class="hidden p-3.5 rounded-2xl bg-[#E8F8F0] border border-[#C2EBCE] space-y-1.5">
-        <!-- Dynamically filled with parsed formula -->
+        <!-- Dynamically filled -->
+      </div>
+
+      <!-- Editable Confirmation Card (Para Foto / Preview detalhado do Zeca) -->
+      <div id="zecaEditableCard" class="hidden p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-black uppercase tracking-wider text-emerald-800">✨ Conferir Dados antes de Lançar</span>
+          <span id="zecaVisionBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Pronto</span>
+        </div>
+        <p id="zecaVisionHint" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2 font-medium"></p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="sm:col-span-2">
+            <label class="font-bold text-slate-700 block mb-1">Descrição / Estabelecimento</label>
+            <input type="text" id="zecaEditDesc" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-emerald-600" />
+          </div>
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">Valor (R$)</label>
+            <input type="number" step="0.01" id="zecaEditAmount" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-600" />
+          </div>
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">Forma</label>
+            <select id="zecaEditType" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-emerald-600">
+              <option value="pix">⚡ Pix (À Vista)</option>
+              <option value="debit">💳 Débito (À Vista)</option>
+              <option value="card">💳 Cartão de Crédito</option>
+              <option value="fixed">📌 Boleto / Conta Fixa</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">Categoria</label>
+            <select id="zecaEditCategory" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-emerald-600">
+              <option value="Alimentação">Alimentação</option>
+              <option value="Transporte">Transporte</option>
+              <option value="Saúde & Bem-Estar">Saúde & Bem-Estar</option>
+              <option value="Habitação">Habitação</option>
+              <option value="Lazer">Lazer</option>
+              <option value="Educação">Educação</option>
+              <option value="Dízimo / Doações">Dízimo / Doações</option>
+              <option value="Variável">Variável</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">Caderno</label>
+            <select id="zecaEditCaderno" class="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-emerald-600">
+              <!-- Populated dynamically -->
+            </select>
+          </div>
+        </div>
+        <button type="button" onclick="confirmZecaEditableEntry()" id="btnConfirmZecaEditable" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition cursor-pointer">
+          ✅ Confirmar e Lançar no Caderno
+        </button>
+      </div>
+
+      <!-- Telegram Connection Bridge Bar -->
+      <div id="zecaTelegramBar" class="p-3 rounded-2xl bg-sky-50/70 border border-sky-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-1.5 font-extrabold text-sky-950">
+            <span>✈️</span>
+            <span>Zeca no Telegram</span>
+            <span id="tgStatusPill" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-200 text-slate-700">Verificando...</span>
+          </div>
+          <p id="tgStatusSubtext" class="text-[11px] text-sky-800/90">Envie áudios, mensagens e boletos pelo Telegram sem gastar chip!</p>
+        </div>
+        <div id="tgActionButtons" class="flex items-center gap-1.5 shrink-0">
+          <!-- Populated dynamically -->
+        </div>
       </div>
 
       <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-        <button onclick="closeQuickModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition">Cancelar</button>
-        <button onclick="commitQuickEntry()" id="btnConfirmQuick" class="px-5 py-2 rounded-xl text-xs font-bold bg-[#18191D] hover:bg-slate-800 text-white shadow-xs transition">
+        <button onclick="closeQuickModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer">Fechar</button>
+        <button onclick="commitQuickEntry()" id="btnConfirmQuick" class="px-5 py-2 rounded-xl text-xs font-bold bg-[#18191D] hover:bg-slate-800 text-white shadow-xs transition cursor-pointer">
           Adicionar ao Caderno
         </button>
       </div>
@@ -5884,16 +5990,50 @@ As contas fixas, recorrentes e parcelas foram transferidas e calculadas automati
       }
     }
 
-    // QUICK MODAL & SPEECH RECOGNITION (MULTI-ITEM FORMULA ENGINE)
-    function openQuickModal() {
+    // MODAL UNIFICADO: FALE COM O ZECA (ÁUDIO / MENSAGEM / FOTO & BOLETO + TELEGRAM)
+    let _lastZecaParsed = null;
+
+    function openQuickModal(initialMode = 'voice') {
       document.getElementById('quickModal').classList.remove('hidden');
-      setQuickMode('voice');
+      document.getElementById('zecaReplyBox')?.classList.add('hidden');
+      document.getElementById('zecaEditableCard')?.classList.add('hidden');
+      document.getElementById('extractedPreview')?.classList.add('hidden');
+      document.getElementById('receiptPreviewThumbWrap')?.classList.add('hidden');
+      document.getElementById('receiptEmptyIcon')?.classList.remove('hidden');
+      document.getElementById('btnConfirmQuick')?.classList.remove('hidden');
+      _lastZecaParsed = null;
+
+      populateZecaCadernosSelect();
+      setQuickMode(initialMode || 'voice');
+      loadZecaTelegramStatus();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function populateZecaCadernosSelect(selectedCadId = null, selectedPerson = null) {
+      const sel = document.getElementById('zecaEditCaderno');
+      if (!sel) return;
+      const cadernos = (appData && appData.cadernos) ? appData.cadernos : [];
+      if (cadernos.length === 0) {
+        sel.innerHTML = `<option value="">${(currentUser?.name || 'Casa').split(' ')[0]}</option>`;
+        return;
+      }
+      sel.innerHTML = cadernos.map(c => `<option value="${c.id}" data-name="${c.name}">${c.name}</option>`).join('');
+      if (selectedCadId) {
+        sel.value = selectedCadId;
+      } else if (selectedPerson) {
+        const pLower = selectedPerson.toLowerCase();
+        const found = cadernos.find(c => c.name.toLowerCase().includes(pLower) || pLower.includes(c.name.toLowerCase()));
+        if (found) sel.value = found.id;
+      }
     }
 
     function closeQuickModal() {
       if (isRecordingSpeech && currentSpeechRecognition) {
         currentSpeechRecognition.stop();
         isRecordingSpeech = false;
+      }
+      if (isMobileRecording && mobileMediaRecorder && mobileMediaRecorder.state === "recording") {
+        mobileMediaRecorder.stop();
       }
       document.getElementById('quickModal').classList.add('hidden');
     }
@@ -5907,18 +6047,206 @@ As contas fixas, recorrentes e parcelas foram transferidas e calculadas automati
       const btnText = document.getElementById('quickTabText');
       const btnReceipt = document.getElementById('quickTabReceipt');
 
-      [voiceSec, textSec, receiptSec].forEach(s => s.classList.add('hidden'));
-      [btnVoice, btnText, btnReceipt].forEach(b => b.className = "py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer");
+      [voiceSec, textSec, receiptSec].forEach(s => s && s.classList.add('hidden'));
+      [btnVoice, btnText, btnReceipt].forEach(b => {
+        if (b) b.className = "py-2 px-3 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer";
+      });
 
       if (mode === 'voice') {
-        voiceSec.classList.remove('hidden');
-        btnVoice.className = "py-2 px-3 rounded-xl text-xs font-bold bg-[#18191D] text-white flex items-center justify-center gap-1.5 transition cursor-pointer";
+        voiceSec?.classList.remove('hidden');
+        if (btnVoice) btnVoice.className = "py-2 px-3 rounded-xl text-xs font-bold bg-[#18191D] text-white flex items-center justify-center gap-1.5 transition cursor-pointer";
       } else if (mode === 'text') {
-        textSec.classList.remove('hidden');
-        btnText.className = "py-2 px-3 rounded-xl text-xs font-bold bg-[#18191D] text-white flex items-center justify-center gap-1.5 transition cursor-pointer";
+        textSec?.classList.remove('hidden');
+        if (btnText) btnText.className = "py-2 px-3 rounded-xl text-xs font-bold bg-[#18191D] text-white flex items-center justify-center gap-1.5 transition cursor-pointer";
+        setTimeout(() => document.getElementById('quickTextInput')?.focus(), 80);
       } else if (mode === 'receipt') {
-        receiptSec.classList.remove('hidden');
-        btnReceipt.className = "py-2 px-3 rounded-xl text-xs font-bold bg-[#18191D] text-white flex items-center justify-center gap-1.5 transition cursor-pointer";
+        receiptSec?.classList.remove('hidden');
+        if (btnReceipt) btnReceipt.className = "py-2 px-3 rounded-xl text-xs font-bold bg-[#18191D] text-white flex items-center justify-center gap-1.5 transition cursor-pointer";
+      }
+    }
+
+    function showZecaReply(text) {
+      const box = document.getElementById('zecaReplyBox');
+      const content = document.getElementById('zecaReplyContent');
+      if (!box || !content) return;
+      const safe = (text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\*([^*]+)\*/g, '<strong class="text-white">$1</strong>')
+        .replace(/_([^_]+)_/g, '<em class="text-slate-300">$1</em>');
+      content.innerHTML = safe;
+      box.classList.remove('hidden');
+    }
+
+    function showZecaEditablePreview(parsed, options = {}) {
+      _lastZecaParsed = parsed || {};
+      const card = document.getElementById('zecaEditableCard');
+      const badge = document.getElementById('zecaVisionBadge');
+      const hint = document.getElementById('zecaVisionHint');
+      if (!card) return;
+
+      document.getElementById('zecaEditDesc').value = parsed.description || 'Despesa';
+      document.getElementById('zecaEditAmount').value = (parsed.amount && parsed.amount > 0) ? Number(parsed.amount).toFixed(2) : '';
+      document.getElementById('zecaEditType').value = ['pix', 'debit', 'card', 'fixed'].includes(parsed.type) ? parsed.type : 'pix';
+      document.getElementById('zecaEditCategory').value = parsed.category || 'Variável';
+      populateZecaCadernosSelect(parsed.cadernoId, parsed.person);
+
+      if (badge) {
+        if (options.visionUsed) {
+          badge.textContent = '✨ Lido pela IA';
+          badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800';
+        } else {
+          badge.textContent = 'Conferir Valores';
+          badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+        }
+      }
+
+      if (hint) {
+        if (options.needsGeminiKey && (!parsed.amount || parsed.amount <= 0)) {
+          hint.textContent = '💡 Foto anexada! Digite o valor e nome abaixo para lançar (ou adicione GEMINI_API_KEY gratuita no servidor para leitura automática da imagem).';
+          hint.classList.remove('hidden');
+        } else if (options.hintText) {
+          hint.textContent = options.hintText;
+          hint.classList.remove('hidden');
+        } else {
+          hint.classList.add('hidden');
+        }
+      }
+
+      card.classList.remove('hidden');
+      document.getElementById('btnConfirmQuick')?.classList.add('hidden');
+      if (!parsed.amount || parsed.amount <= 0) {
+        setTimeout(() => document.getElementById('zecaEditAmount')?.focus(), 100);
+      }
+    }
+
+    async function runQuickZecaQuery(queryText) {
+      const inp = document.getElementById('quickTextInput');
+      if (inp) inp.value = queryText;
+      setQuickMode('text');
+      await sendZecaTextCommand(true);
+    }
+
+    async function sendZecaTextCommand(autoCommitIfLaunch = false) {
+      const text = (document.getElementById('quickTextInput')?.value || '').trim();
+      if (!text) {
+        alert("Fale ou digite uma mensagem ou pergunta para o Zeca!");
+        return;
+      }
+
+      const btn = document.getElementById('btnSendZecaText');
+      const origHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>⏳ Processando...</span>';
+      }
+
+      try {
+        const res = await fetch('/api/zeca/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text,
+            monthId: activeMonthId,
+            preview: !autoCommitIfLaunch
+          })
+        });
+        const data = await res.json();
+
+        if (data.intent === 'expense_preview' && data.parsed) {
+          document.getElementById('extractedPreview')?.classList.add('hidden');
+          document.getElementById('zecaReplyBox')?.classList.add('hidden');
+          showZecaEditablePreview(data.parsed);
+        } else if (data.intent === 'expense_committed' || data.intent === 'undo') {
+          if (data.data) {
+            appData = data.data;
+            renderAll();
+          }
+          document.getElementById('zecaEditableCard')?.classList.add('hidden');
+          showZecaReply(data.reply || '✅ Feito!');
+          if (data.intent === 'expense_committed') {
+            document.getElementById('quickTextInput').value = '';
+            document.getElementById('extractedPreview')?.classList.add('hidden');
+            if (window.confetti) confetti({ particleCount: 25, spread: 45 });
+          }
+        } else if (data.reply) {
+          showZecaReply(data.reply);
+        }
+      } catch (err) {
+        console.error(err);
+        showZecaReply('⚠️ Erro ao falar com o servidor do Zeca.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = origHtml;
+          if (window.lucide) lucide.createIcons();
+        }
+      }
+    }
+
+    async function confirmZecaEditableEntry() {
+      const desc = (document.getElementById('zecaEditDesc')?.value || '').trim() || 'Despesa';
+      const amt = parseFloat(document.getElementById('zecaEditAmount')?.value || '0');
+      const payType = document.getElementById('zecaEditType')?.value || 'pix';
+      const cat = document.getElementById('zecaEditCategory')?.value || 'Variável';
+      const cadSel = document.getElementById('zecaEditCaderno');
+      const cadId = cadSel ? cadSel.value : '';
+      const personName = cadSel && cadSel.selectedOptions[0] ? (cadSel.selectedOptions[0].dataset.name || cadSel.selectedOptions[0].text) : 'Casa';
+
+      if (!amt || amt <= 0) {
+        alert('Informe um valor maior que R$ 0,00 para lançar.');
+        document.getElementById('zecaEditAmount')?.focus();
+        return;
+      }
+
+      const btn = document.getElementById('btnConfirmZecaEditable');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Salvando no caderno...';
+      }
+
+      const parsedOverride = {
+        ...(_lastZecaParsed || {}),
+        valid: true,
+        description: desc,
+        amount: amt,
+        type: payType,
+        category: cat,
+        cadernoId: cadId,
+        person: personName,
+        status: (payType === 'pix' || payType === 'debit') ? 'paid' : 'pending'
+      };
+
+      try {
+        const res = await fetch('/api/zeca/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            monthId: activeMonthId,
+            parsedOverride
+          })
+        });
+        const data = await res.json();
+        if (data.success && data.data) {
+          appData = data.data;
+          renderAll();
+          document.getElementById('zecaEditableCard')?.classList.add('hidden');
+          document.getElementById('quickTextInput').value = '';
+          document.getElementById('receiptCaptionInput').value = '';
+          document.getElementById('btnConfirmQuick')?.classList.remove('hidden');
+          showZecaReply(data.reply || '✅ Lançado com sucesso!');
+          if (window.confetti) confetti({ particleCount: 30, spread: 50 });
+        } else {
+          alert(data.error || 'Não foi possível salvar.');
+        }
+      } catch (e) {
+        alert('Erro de conexão ao salvar.');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '✅ Confirmar e Lançar no Caderno';
+        }
       }
     }
 
@@ -5935,14 +6263,17 @@ As contas fixas, recorrentes e parcelas foram transferidas e calculadas automati
 
       currentSpeechRecognition.onstart = () => {
         isRecordingSpeech = true;
-        document.getElementById('waveformContainer').classList.remove('hidden');
+        document.getElementById('waveformContainer')?.classList.remove('hidden');
+        const lbl = document.getElementById('voiceStatusLabel');
+        if (lbl) lbl.textContent = '🎙️ Ouvindo... toque novamente para parar';
         document.getElementById('quickVoiceBtn').className = "w-16 h-16 rounded-full bg-rose-600 text-white flex items-center justify-center mx-auto shadow-md animate-pulse cursor-pointer";
       };
 
       currentSpeechRecognition.onresult = (event) => {
         const spoken = event.results[0][0].transcript;
         document.getElementById('quickTextInput').value = spoken;
-        parseQuickTextClient(spoken);
+        setQuickMode('text');
+        sendZecaTextCommand();
       };
 
       currentSpeechRecognition.onerror = (err) => {
@@ -5951,7 +6282,9 @@ As contas fixas, recorrentes e parcelas foram transferidas e calculadas automati
 
       currentSpeechRecognition.onend = () => {
         isRecordingSpeech = false;
-        document.getElementById('waveformContainer').classList.add('hidden');
+        document.getElementById('waveformContainer')?.classList.add('hidden');
+        const lbl = document.getElementById('voiceStatusLabel');
+        if (lbl) lbl.textContent = 'Toque para começar a gravar';
         document.getElementById('quickVoiceBtn').className = "w-16 h-16 rounded-full bg-[#18191D] hover:bg-slate-800 text-white flex items-center justify-center mx-auto shadow-sm transition active:scale-95 cursor-pointer";
       };
     }
@@ -5989,7 +6322,9 @@ As contas fixas, recorrentes e parcelas foram transferidas e calculadas automati
 
         mobileMediaRecorder.onstart = () => {
           isMobileRecording = true;
-          document.getElementById('waveformContainer').classList.remove('hidden');
+          document.getElementById('waveformContainer')?.classList.remove('hidden');
+          const lbl = document.getElementById('voiceStatusLabel');
+          if (lbl) lbl.textContent = '🎙️ Gravando áudio... toque para enviar';
           document.getElementById('quickVoiceBtn').className = "w-16 h-16 rounded-full bg-rose-600 text-white flex items-center justify-center mx-auto shadow-md animate-pulse cursor-pointer";
         };
 
@@ -5999,14 +6334,16 @@ As contas fixas, recorrentes e parcelas foram transferidas e calculadas automati
 
         mobileMediaRecorder.onstop = async () => {
           isMobileRecording = false;
-          document.getElementById('waveformContainer').classList.add('hidden');
+          document.getElementById('waveformContainer')?.classList.add('hidden');
+          const lbl = document.getElementById('voiceStatusLabel');
+          if (lbl) lbl.textContent = 'Toque para começar a gravar';
           document.getElementById('quickVoiceBtn').className = "w-16 h-16 rounded-full bg-[#18191D] hover:bg-slate-800 text-white flex items-center justify-center mx-auto shadow-sm transition active:scale-95 cursor-pointer";
           stream.getTracks().forEach(t => t.stop());
 
           const audioBlob = new Blob(mobileAudioChunks, { type: 'audio/webm' });
           const textInput = document.getElementById('quickTextInput');
           setQuickMode('text');
-          textInput.placeholder = "Processando seu áudio com IA...";
+          textInput.placeholder = "Transcrevendo seu áudio com o Zeca...";
 
           try {
             const res = await fetch('/api/audio/transcribe', {
@@ -6017,7 +6354,7 @@ As contas fixas, recorrentes e parcelas foram transferidas e calculadas automati
             const data = await res.json();
             if (data && data.text && data.text.trim()) {
               textInput.value = data.text.trim();
-              parseQuickTextClient(data.text.trim());
+              await sendZecaTextCommand();
             } else {
               textInput.placeholder = "Não consegui entender a fala. Digite aqui:";
             }
@@ -6083,39 +6420,141 @@ As contas fixas, recorrentes e parcelas foram transferidas e calculadas automati
       }
     }
 
-    function handleReceiptUpload(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      alert(`Foto da notinha recebida (${file.name}). O leitor OCR adicionará os itens detectados.`);
+    function compressImageToDataUrl(file, maxDim = 1280) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
+          };
+          img.onerror = () => resolve(ev.target.result);
+          img.src = ev.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
     }
 
-    async function commitQuickEntry() {
-      const text = document.getElementById('quickTextInput').value.trim();
-      if (!text) {
-        alert("Fale ou digite algo para registrar!");
-        return;
-      }
+    async function handleReceiptUpload(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const loading = document.getElementById('receiptLoadingBadge');
+      const thumbWrap = document.getElementById('receiptPreviewThumbWrap');
+      const thumbImg = document.getElementById('receiptPreviewThumb');
+      const emptyIcon = document.getElementById('receiptEmptyIcon');
+      const caption = (document.getElementById('receiptCaptionInput')?.value || '').trim();
 
       try {
-        const res = await fetch('/api/quick-entry', {
+        if (loading) loading.classList.remove('hidden');
+        const dataUrl = await compressImageToDataUrl(file);
+        if (thumbImg) thumbImg.src = dataUrl;
+        if (thumbWrap) thumbWrap.classList.remove('hidden');
+        if (emptyIcon) emptyIcon.classList.add('hidden');
+
+        const res = await fetch('/api/zeca/analyze-image', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            text,
-            monthId: activeMonthId,
-            commit: true
+            imageBase64: dataUrl,
+            mimeType: 'image/jpeg',
+            caption
           })
         });
-        const result = await res.json();
-        if (result.success) {
-          appData = result.data;
-          closeQuickModal();
-          renderAll();
-          confetti({ particleCount: 30, spread: 50 });
+        const data = await res.json();
+        if (data && data.parsed) {
+          showZecaEditablePreview(data.parsed, {
+            visionUsed: data.visionUsed,
+            needsGeminiKey: data.needsGeminiKey
+          });
+        } else {
+          showZecaEditablePreview({ description: caption || 'Comprovante', amount: 0, type: 'pix', category: 'Variável' }, { needsGeminiKey: true });
         }
       } catch (err) {
-        console.error(err);
+        console.error('Erro ao analisar imagem:', err);
+        alert('Não foi possível processar a imagem. Tente novamente!');
+      } finally {
+        if (loading) loading.classList.add('hidden');
+        e.target.value = '';
       }
+    }
+
+    async function loadZecaTelegramStatus() {
+      const pill = document.getElementById('tgStatusPill');
+      const sub = document.getElementById('tgStatusSubtext');
+      const actions = document.getElementById('tgActionButtons');
+      if (!pill || !actions) return;
+
+      try {
+        const res = await fetch('/api/zeca/status');
+        const st = await res.json();
+        if (st.telegramConnected) {
+          pill.textContent = 'Conectado ✓';
+          pill.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+          sub.textContent = st.telegramUsername ? `Vinculado a @${st.telegramUsername}` : 'Seu Telegram está sincronizado com seu painel!';
+          actions.innerHTML = `
+            ${st.telegramBotUsername ? `<a href="https://t.me/${st.telegramBotUsername}" target="_blank" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] no-underline transition">Abrir Bot</a>` : ''}
+            <button type="button" onclick="unlinkTelegramBot()" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 font-bold text-[11px] cursor-pointer transition">Desvincular</button>
+          `;
+        } else if (st.telegramEnabled && st.telegramLinkUrl) {
+          pill.textContent = 'Disponível';
+          pill.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-sky-100 text-sky-800';
+          sub.textContent = `Conecte em 1 clique com @${st.telegramBotUsername} (código ${st.telegramLinkCode}).`;
+          actions.innerHTML = `
+            <a href="${st.telegramLinkUrl}" target="_blank" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] no-underline shadow-xs transition">Conectar Telegram</a>
+            <button type="button" onclick="copyTelegramCommand('${st.telegramLinkCode}')" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-[11px] cursor-pointer transition">Copiar Código</button>
+          `;
+        } else {
+          pill.textContent = 'Aguardando Token';
+          pill.className = 'text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+          sub.textContent = 'Crie o bot grátis no @BotFather e defina TELEGRAM_BOT_TOKEN na Railway para ativar o Telegram!';
+          actions.innerHTML = `
+            <a href="/whatsapp" target="_blank" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-[11px] no-underline transition">WhatsApp Legado</a>
+          `;
+        }
+      } catch (e) {
+        pill.textContent = 'Indisponível';
+      }
+    }
+
+    function copyTelegramCommand(code) {
+      const cmd = `/start ${code}`;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(cmd).then(() => alert(`Comando copiado: ${cmd}\nCole no chat com o robô no Telegram!`));
+      } else {
+        alert(`Envie no Telegram: ${cmd}`);
+      }
+    }
+
+    async function unlinkTelegramBot() {
+      if (!confirm('Desvincular sua conta do Zeca no Telegram?')) return;
+      await fetch('/api/zeca/telegram/unlink', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      await loadZecaTelegramStatus();
+    }
+
+    async function commitQuickEntry() {
+      const editableCard = document.getElementById('zecaEditableCard');
+      if (editableCard && !editableCard.classList.contains('hidden')) {
+        return confirmZecaEditableEntry();
+      }
+      const text = document.getElementById('quickTextInput').value.trim();
+      if (!text) {
+        alert("Fale, digite uma mensagem ou envie uma foto de boleto/comprovante!");
+        return;
+      }
+      await sendZecaTextCommand(true);
     }
   </script>
   <!-- 6. CADERNO MODAL (CREATE / EDIT CADERNO) -->
@@ -6169,6 +6608,23 @@ As contas fixas, recorrentes e parcelas foram transferidas e calculadas automati
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- FLOATING ZECA ACTION BAR (ESPELHO DO ROBÔ NA PLATAFORMA: ÁUDIO / MENSAGEM / FOTO) -->
+  <div id="zecaFloatingBar" class="fixed bottom-4 right-4 z-40 flex items-center gap-1.5 bg-[#18191D]/95 backdrop-blur-md text-white p-1.5 sm:pl-3 rounded-full shadow-xl border border-slate-700/80">
+    <span class="text-[11px] font-extrabold tracking-tight text-amber-300 hidden sm:inline mr-1">🤖 Zeca:</span>
+    <button type="button" onclick="openQuickModal('voice')" title="Gravar áudio para o Zeca" class="flex items-center gap-1.5 px-3 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition active:scale-95 cursor-pointer shadow-xs">
+      <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+      <span class="hidden sm:inline">Áudio</span>
+    </button>
+    <button type="button" onclick="openQuickModal('text')" title="Enviar mensagem ou pergunta para o Zeca" class="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition active:scale-95 cursor-pointer">
+      <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+      <span class="hidden sm:inline">Mensagem</span>
+    </button>
+    <button type="button" onclick="openQuickModal('receipt')" title="Enviar foto de boleto, Pix ou nota fiscal" class="flex items-center gap-1.5 px-3 py-2 rounded-full bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition active:scale-95 cursor-pointer">
+      <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+      <span class="hidden sm:inline">Foto / Boleto</span>
+    </button>
   </div>
 </body>
 </html>

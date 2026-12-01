@@ -16,6 +16,7 @@ from datetime import datetime
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+import zeca_core
 
 try:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -982,6 +983,17 @@ def save_data(data, user_id=MASTER_USER_ID):
     with open(file_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
+# Bind storage functions to unified Zeca Bot core (Telegram + Web + WhatsApp)
+zeca_core.configure_storage(
+    get_users=get_users,
+    save_users=save_users,
+    load_data=load_data,
+    save_data=save_data,
+    ensure_month_exists=ensure_month_exists,
+    ensure_cadernos=ensure_cadernos,
+    master_user_id=MASTER_USER_ID,
+)
+
 def smart_parse_text(text):
     text_lower = text.lower()
     
@@ -1241,6 +1253,24 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                     self.send_json_response(data)
             except Exception as e:
                 self.send_json_response({"error": str(e)}, 500)
+        elif clean_path == "/api/zeca/status":
+            user_id = self.get_user_id()
+            users = get_users()
+            user = next((u for u in users if u.get("id") == user_id), None)
+            tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+            bot_username = zeca_core.get_telegram_bot_username() if tg_token else ""
+            link_code = zeca_core.get_or_create_telegram_link_code(user_id) if user else ""
+            link_url = f"https://t.me/{bot_username}?start={link_code}" if (bot_username and link_code) else ""
+            return self.send_json_response({
+                "success": True,
+                "telegramEnabled": bool(tg_token),
+                "telegramBotUsername": bot_username,
+                "telegramConnected": bool(user and user.get("telegramChatId")),
+                "telegramUsername": (user or {}).get("telegramUsername", ""),
+                "telegramLinkCode": link_code,
+                "telegramLinkUrl": link_url,
+                "visionEnabled": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
+            })
         elif clean_path in ["/app", "/dashboard", "/app/"]:
             self.path = "/index.html"
             super().do_GET()
@@ -1252,23 +1282,17 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         content_length = int(self.headers.get("Content-Length", 0))
-        body = self.rfile.read(content_length).decode("utf-8") if content_length > 0 else "{}"
-        try:
-            req = json.loads(body)
-        except Exception:
-            req = {}
+        raw_body = self.rfile.read(content_length) if content_length > 0 else b""
 
-                # AUDIO TRANSCRIPTION ENDPOINT (WHISPER)
+        # AUDIO TRANSCRIPTION ENDPOINT (WHISPER - RAW BINARY SAFE)
         if self.path == "/api/audio/transcribe":
             try:
-                content_length = int(self.headers.get("Content-Length", 0))
-                audio_bytes = self.rfile.read(content_length) if content_length > 0 else b""
-                if not audio_bytes:
+                if not raw_body:
                     return self.send_json_response({"error": "Nenhum áudio recebido."}, 400)
 
                 temp_input = os.path.join(BASE_DIR, f"temp_voice_{int(datetime.now().timestamp()*1000)}.webm")
                 with open(temp_input, "wb") as f:
-                    f.write(audio_bytes)
+                    f.write(raw_body)
 
                 transcribed_text = ""
                 try:
@@ -1286,6 +1310,83 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json_response({"success": True, "text": transcribed_text})
             except Exception as e:
                 return self.send_json_response({"error": str(e)}, 500)
+
+        try:
+            req = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+        except Exception:
+            req = {}
+
+        # TELEGRAM BOT WEBHOOK
+        if self.path.split("?")[0] == "/api/webhook/telegram":
+            try:
+                zeca_core.handle_telegram_update(req)
+                return self.send_json_response({"ok": True})
+            except Exception as e:
+                print(f"⚠️ [Telegram Webhook] Erro: {e}", flush=True)
+                return self.send_json_response({"ok": False, "error": str(e)}, 500)
+
+        # UNIFIED ZECA WEB COMMAND / VISION / TELEGRAM LINK ENDPOINTS
+        if self.path == "/api/zeca/telegram/link":
+            uid = self.get_user_id(req)
+            tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+            bot_username = zeca_core.get_telegram_bot_username() if tg_token else ""
+            code = zeca_core.get_or_create_telegram_link_code(uid)
+            link_url = f"https://t.me/{bot_username}?start={code}" if (bot_username and code) else ""
+            return self.send_json_response({
+                "success": True,
+                "telegramEnabled": bool(tg_token),
+                "telegramBotUsername": bot_username,
+                "telegramLinkCode": code,
+                "telegramLinkUrl": link_url,
+            })
+
+        if self.path == "/api/zeca/telegram/unlink":
+            uid = self.get_user_id(req)
+            zeca_core.unlink_telegram_account(uid)
+            return self.send_json_response({"success": True})
+
+        if self.path == "/api/zeca/command":
+            uid = self.get_user_id(req)
+            res = zeca_core.process_zeca_message(
+                user_id=uid,
+                text=req.get("text", ""),
+                channel="web",
+                month_id=req.get("monthId"),
+                preview_only=bool(req.get("preview", False)),
+                parsed_override=req.get("parsedOverride"),
+            )
+            return self.send_json_response(res)
+
+        if self.path == "/api/zeca/analyze-image":
+            uid = self.get_user_id(req)
+            img_b64 = req.get("imageBase64", "")
+            mime_type = req.get("mimeType", "image/jpeg")
+            caption = req.get("caption", "")
+            if "," in img_b64 and img_b64.startswith("data:"):
+                header, img_b64 = img_b64.split(",", 1)
+                if ":" in header and ";" in header:
+                    mime_type = header.split(":", 1)[1].split(";", 1)[0]
+            try:
+                img_bytes = base64.b64decode(img_b64) if img_b64 else b""
+            except Exception:
+                return self.send_json_response({"success": False, "error": "Imagem inválida."}, 400)
+
+            user_data = load_data(uid)
+            ensure_cadernos(user_data)
+            cadernos = user_data.get("cadernos", [])
+            users = get_users()
+            user_obj = next((u for u in users if u.get("id") == uid), None)
+            def_person = cadernos[0].get("name", "Casa") if cadernos else (user_obj.get("name", "Casa").split()[0] if user_obj else "Casa")
+
+            res = zeca_core.analyze_financial_image(
+                img_bytes,
+                mime_type=mime_type,
+                caption=caption,
+                default_person=def_person,
+                available_cadernos=cadernos,
+            )
+            res["cadernos"] = cadernos
+            return self.send_json_response(res)
 
         # ADMIN TEST EMAIL ENDPOINT
         elif self.path == "/api/admin/send-test-email":
@@ -1793,19 +1894,15 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
         month_id = req.get("monthId", data.get("activeMonth", "2026-11"))
         month = next((m for m in data.get("months", []) if m["id"] == month_id), None)
 
-        # 0.1 WHATSAPP WEBHOOK / BOT INTEGRATION
+        # 0.1 WHATSAPP WEBHOOK / BOT INTEGRATION (UNIFIED MULTI-USER ENGINE)
         if self.path == "/api/webhook/whatsapp":
             try:
-                from whatsapp_bot import WhatsAppFinancialBot
-                bot = WhatsAppFinancialBot()
-
                 message_text = req.get("text") or req.get("body") or req.get("message", "")
-                sender_name = req.get("senderName") or req.get("pushName") or "Davi"
+                sender_name = req.get("senderName") or req.get("pushName") or ""
                 sender_phone = req.get("phone") or req.get("from") or ""
                 text_clean = message_text.lower().strip()
-                is_zeca_call = req.get("isZecaCall", False) or any(k in text_clean for k in ["zeca", "zéca", "zeck", "zac", "teste", "oi", "olá", "ola", "bom dia", "boa tarde", "boa noite", "opa", "tá aí", "ta ai", "ajuda"])
+                is_zeca_call = req.get("isZecaCall", False) or any(k in text_clean for k in ["zeca", "zéca", "zeck", "zac", "teste", "oi", "olá", "ola", "bom dia", "boa tarde", "boa noite", "opa", "tá aí", "ta ai", "ajuda", "resumo", "fatura", "desfazer"])
 
-                # Check for explicit group activation command
                 if any(k in text_clean for k in ["ativar grupo", "ativa grupo", "ativa esse grupo", "ativar esse grupo", "liga o grupo"]):
                     activate_reply = (
                         "🤖 *Grupo ativado com sucesso no Organize Aí!* 🎉\n\n"
@@ -1814,128 +1911,33 @@ class FinanceHandler(http.server.SimpleHTTPRequestHandler):
                     )
                     return self.send_json_response({"success": True, "reply": activate_reply, "groupActivated": True})
 
-                if "nat" in sender_name.lower():
-                    sender_name = "Nathalie"
-                elif "davi" in sender_name.lower():
-                    sender_name = "Davi"
+                # Multi-user phone resolution (fallback to fam-davi-nathalie for legacy group setup)
+                matched_user = zeca_core.resolve_user_by_phone(sender_phone)
+                target_uid = matched_user["id"] if matched_user else "fam-davi-nathalie"
+                effective_sender = sender_name or (matched_user.get("name") if matched_user else "Davi")
+                if "nat" in effective_sender.lower():
+                    effective_sender = "Nathalie"
+                elif "davi" in effective_sender.lower() and target_uid == "fam-davi-nathalie":
+                    effective_sender = "Davi"
 
-                # Load family account to check active month
-                fam_user_id = "fam-davi-nathalie"
-                fam_data = load_data(fam_user_id)
-                active_m_id = fam_data.get("activeMonth", "2026-11")
-
-                parsed = bot.parse_message(message_text, sender_phone=sender_phone, sender_name=sender_name, ref_month_id=active_m_id)
-
-                # If no financial amount was detected:
-                if not parsed or parsed.get("amount", 0) <= 0:
+                res = zeca_core.process_zeca_message(
+                    user_id=target_uid,
+                    text=message_text,
+                    channel="whatsapp",
+                    sender_name=effective_sender,
+                )
+                intent = res.get("intent")
+                if intent == "not_understood":
                     if is_zeca_call:
-                        help_reply = (
-                            "👋 *Fala aí! Aqui é o Zeca do Organize Aí!* 🤖\n\n"
-                            "Tô 100% online e pronto pra registrar suas contas!\n\n"
-                            "💬 *Você pode mandar por texto ou áudio, por exemplo:*\n"
-                            "• _\"Almoço 35 no débito\"_\n"
-                            "• _\"Gasolina 50 reais no crédito\"_\n"
-                            "• _\"compra no crédito para a fatura de dezembro 68,79 na farmácia\"_\n"
-                            "• _\"Uber 22 no Pix\"_\n"
-                            "• Ou manda um **áudio** falando o valor e o que foi!\n\n"
-                            "Manda aí que eu lanço na hora no seu caderno! 📊"
-                        )
-                        return self.send_json_response({"success": True, "reply": help_reply, "ignored": False})
+                        return self.send_json_response({"success": True, "reply": zeca_core.build_help_reply(), "ignored": False})
                     return self.send_json_response({"success": False, "reply": None, "ignored": True})
 
-                # Determine target month (if user specified a target invoice/month, use it; otherwise default to active month)
-                target_m_id = parsed.get("target_month_id") or active_m_id
-                target_month = next((m for m in fam_data.get("months", []) if m["id"] == target_m_id), None)
-                if not target_month:
-                    target_month = ensure_month_exists(fam_data, target_m_id, user_id=fam_user_id)
-
-                if not target_month and fam_data.get("months"):
-                    target_month = next((m for m in fam_data.get("months", []) if m["id"] == active_m_id), fam_data["months"][0])
-
-                if target_month:
-                    # Match target caderno
-                    target_cad_id = ""
-                    cadernos = fam_data.get("cadernos", [])
-                    p_lower = parsed["person"].lower()
-                    for c in cadernos:
-                        c_name_lower = c.get("name", "").lower()
-                        if p_lower in c_name_lower or c_name_lower in p_lower:
-                            target_cad_id = c.get("id")
-                            break
-                    if not target_cad_id and cadernos:
-                        target_cad_id = cadernos[0].get("id")
-
-                    # If type is card, add to existing card's subitems in target month
-                    if parsed["type"] == "card":
-                        existing_card = next((e for e in target_month.get("expenses", []) if e.get("type") == "card" and (e.get("cadernoId") == target_cad_id or e.get("person") == parsed["person"])), None)
-                        total_inst = parsed.get("totalInstallments", 1)
-                        curr_inst = parsed.get("currentInstallment", 1)
-                        inst_label = parsed.get("installments") or ("À vista" if total_inst == 1 else f"{curr_inst}/{total_inst}")
-
-                        sub_id = f"sub-{int(datetime.now().timestamp()*1000)}"
-                        new_sub = {
-                            "id": sub_id,
-                            "description": parsed["description"],
-                            "amount": parsed["amount"],
-                            "category": parsed["category"],
-                            "dueDate": parsed.get("dueDate", "10"),
-                            "type": "variable",
-                            "totalInstallments": total_inst,
-                            "currentInstallment": curr_inst,
-                            "installments": inst_label
-                        }
-
-                        if existing_card:
-                            existing_card.setdefault("subItems", []).append(new_sub)
-                            existing_card["amount"] = round(sum(s.get("amount", 0.0) for s in existing_card["subItems"]), 2)
-                        else:
-                            existing_card = {
-                                "id": f"card-{int(datetime.now().timestamp()*1000)}",
-                                "person": parsed["person"],
-                                "cadernoId": target_cad_id,
-                                "category": "Cartão de Crédito",
-                                "description": f"Cartão {parsed['person']}",
-                                "amount": parsed["amount"],
-                                "dueDate": "10",
-                                "status": "pending",
-                                "type": "card",
-                                "totalInstallments": 1,
-                                "currentInstallment": 1,
-                                "installments": "À vista",
-                                "subItems": [new_sub]
-                            }
-                            target_month.setdefault("expenses", []).append(existing_card)
-
-                        save_data(fam_data, fam_user_id)
-                        reply_text = bot.generate_reply(parsed, active_month_name=target_month.get("name", "Novembro"), current_balance=target_month.get("accountBalance"))
-                        return self.send_json_response({"success": True, "reply": reply_text, "expense": existing_card})
-
-                    new_exp = {
-                        "id": f"exp-{int(datetime.now().timestamp()*1000)}",
-                        "person": parsed["person"],
-                        "cadernoId": target_cad_id,
-                        "category": parsed["category"],
-                        "description": parsed["description"],
-                        "amount": parsed["amount"],
-                        "dueDate": parsed["dueDate"],
-                        "status": parsed["status"],
-                        "type": parsed["type"],
-                        "totalInstallments": 1,
-                        "currentInstallment": 1,
-                        "installments": "À vista",
-                        "subItems": []
-                    }
-                    target_month.setdefault("expenses", []).append(new_exp)
-
-                    # Deduct from account balance if debit / pix / paid variable
-                    if parsed["type"] in ["debit", "pix", "variable"] and new_exp.get("status") == "paid":
-                        if target_month.get("accountBalance") is not None:
-                            target_month["accountBalance"] = max(0.0, round(float(target_month["accountBalance"]) - float(new_exp["amount"]), 2))
-
-                    save_data(fam_data, fam_user_id)
-                    reply_text = bot.generate_reply(parsed, active_month_name=target_month.get("name", "Novembro"), current_balance=target_month.get("accountBalance"))
-                    return self.send_json_response({"success": True, "reply": reply_text, "expense": new_exp})
-                return self.send_json_response({"error": "No active month found"}, 400)
+                return self.send_json_response({
+                    "success": res.get("success", True),
+                    "reply": res.get("reply"),
+                    "expense": res.get("expense"),
+                    "ignored": False,
+                })
             except Exception as e:
                 return self.send_json_response({"error": str(e)}, 500)
 
@@ -2545,6 +2547,7 @@ class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     allow_reuse_address = True
 
 if __name__ == "__main__":
+    zeca_core.start_telegram_polling_if_configured()
     with ThreadingHTTPServer(("0.0.0.0", PORT), FinanceHandler) as httpd:
         print(f"🚀 Servidor do Assessor Financeiro rodando em http://0.0.0.0:{PORT}")
         httpd.serve_forever()

@@ -34,29 +34,42 @@ class WhatsAppFinancialBot:
     def __init__(self, api_key=None):
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY")
 
-    def parse_message(self, text, sender_phone="", sender_name="", ref_month_id="2026-11"):
+    def parse_message(self, text, sender_phone="", sender_name="", ref_month_id="2026-11", default_person="Casa", available_cadernos=None):
         text_lower = text.lower()
 
-        # Parse reference year and month (default to active month 2026-11)
+        # Parse reference year and month (default to active month)
         try:
-            ref_parts = ref_month_id.split("-")
+            ref_parts = (ref_month_id or datetime.now().strftime("%Y-%m")).split("-")
             ref_year = int(ref_parts[0])
             ref_month = int(ref_parts[1])
         except Exception:
             ref_year = datetime.now().year
             ref_month = datetime.now().month
 
-        # 1. Detect person based on phone, sender or content
-        person = "Davi"
-        if any(k in text_lower for k in ["nat", "nati", "nathalie", "esposa", "mulher"]):
-            person = "Nathalie"
-        elif "davi" in text_lower or "meu" in text_lower:
-            person = "Davi"
-        elif sender_name:
-            if "nat" in sender_name.lower():
+        # 1. Detect person / target caderno dynamically
+        person = default_person or "Casa"
+        matched_caderno_id = None
+
+        if available_cadernos and isinstance(available_cadernos, list):
+            for cad in available_cadernos:
+                c_name = (cad.get("name") or "").strip()
+                if c_name and len(c_name) >= 2 and c_name.lower() in text_lower:
+                    person = c_name
+                    matched_caderno_id = cad.get("id")
+                    break
+
+        if not matched_caderno_id:
+            if any(k in text_lower for k in ["nat", "nati", "nathalie", "esposa", "mulher"]):
                 person = "Nathalie"
-            elif "davi" in sender_name.lower():
-                person = "Davi"
+            elif any(k in text_lower for k in ["davi", "meu"]):
+                person = default_person if (default_person and "nat" not in default_person.lower()) else "Davi"
+            elif sender_name:
+                if "nat" in sender_name.lower():
+                    person = "Nathalie"
+                elif "davi" in sender_name.lower():
+                    person = "Davi"
+                else:
+                    person = sender_name.split()[0]
 
         # 2. Extract numeric amount
         amount = 0.0
@@ -101,11 +114,11 @@ class WhatsAppFinancialBot:
                 except ValueError:
                     pass
 
-        # 3. Detect payment method (Pix, Débito, Crédito, Fixa)
+        # 3. Detect payment method (Pix, Débito, Crédito, Fixa/Boleto)
         is_pix = bool(re.search(r'\b(pix|chave|qr|qrcode)\b', text_lower))
         is_debit = bool(re.search(r'\b(debito|débito|devido|deb|maquininha)\b', text_lower))
         is_card = bool(re.search(r'\b(credito|crédito|cartao|cartão|fatura|parcela|parcelado)\b', text_lower))
-        is_fixed = bool(re.search(r'\b(fixa|fixo|recorrente|mensal|aluguel|condominio|condomínio|internet|copasa|enel|conta\s+de\s+luz|conta\s+de\s+agua|plano)\b', text_lower))
+        is_fixed = bool(re.search(r'\b(boleto|fixa|fixo|recorrente|mensal|aluguel|condominio|condomínio|internet|copasa|enel|cemig|celesc|conta\s+de\s+luz|conta\s+de\s+agua|plano)\b', text_lower))
 
         if is_pix:
             pay_type = "pix"
@@ -228,6 +241,7 @@ class WhatsAppFinancialBot:
             "category": category,
             "type": pay_type,
             "person": person,
+            "cadernoId": matched_caderno_id,
             "status": "paid" if pay_type in ["pix", "debit", "variable"] else "pending",
             "dueDate": datetime.now().strftime("%d/%m"),
             "target_month_id": target_month_id,
@@ -242,7 +256,8 @@ class WhatsAppFinancialBot:
         if not parsed or parsed.get("amount", 0) <= 0 or not parsed.get("valid", True):
             return None
 
-        person_name = "Nati" if "nat" in parsed['person'].lower() else "Davi"
+        raw_person = str(parsed.get('person') or 'Casa')
+        person_name = "Nati" if "nat" in raw_person.lower() else raw_person
 
         def fmt_brl(val):
             if val is None:
