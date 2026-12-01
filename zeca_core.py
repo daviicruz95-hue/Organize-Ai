@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import base64
+import html
 import json
 import os
 import re
 import threading
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import requests
 
@@ -67,13 +68,34 @@ def normalize_phone(phone: str) -> str:
     return digits
 
 
-def resolve_user_by_telegram(chat_id) -> dict | None:
+def resolve_user_by_telegram(chat_id, from_user_id=None) -> dict | None:
     get_users = _storage.get("get_users")
-    if not get_users or not chat_id:
+    if not get_users:
         return None
-    chat_str = str(chat_id).strip()
     users = get_users()
-    return next((u for u in users if str(u.get("telegramChatId", "")).strip() == chat_str), None)
+
+    candidates = []
+    if from_user_id:
+        candidates.append(str(from_user_id).strip())
+    if chat_id:
+        candidates.append(str(chat_id).strip())
+
+    for cid in candidates:
+        if not cid:
+            continue
+        # Check direct telegramChatId or telegramGroupIds
+        matched = next(
+            (
+                u
+                for u in users
+                if str(u.get("telegramChatId", "")).strip() == cid
+                or cid in [str(g).strip() for g in (u.get("telegramGroupIds") or [])]
+            ),
+            None,
+        )
+        if matched:
+            return matched
+    return None
 
 
 def resolve_user_by_phone(phone: str) -> dict | None:
@@ -110,7 +132,9 @@ def get_or_create_telegram_link_code(user_id: str) -> str:
     return code
 
 
-def link_telegram_account(chat_id, username: str, first_name: str, link_code: str) -> tuple[bool, dict | str]:
+def link_telegram_account(
+    chat_id, username: str, first_name: str, link_code: str, is_group: bool = False, from_user_id=None
+) -> tuple[bool, dict | str]:
     get_users = _storage.get("get_users")
     save_users = _storage.get("save_users")
     if not get_users or not save_users:
@@ -126,18 +150,23 @@ def link_telegram_account(chat_id, username: str, first_name: str, link_code: st
         return False, "Código de vínculo inválido ou expirado. Gere um novo código no painel do Organize Aí."
 
     chat_str = str(chat_id).strip()
-    # Unlink previous user on this chat_id if switching accounts
-    for u in users:
-        if str(u.get("telegramChatId", "")).strip() == chat_str and u.get("id") != user.get("id"):
-            u.pop("telegramChatId", None)
-            u.pop("telegramUsername", None)
+    if is_group:
+        groups = [str(g).strip() for g in (user.get("telegramGroupIds") or [])]
+        if chat_str not in groups:
+            groups.append(chat_str)
+        user["telegramGroupIds"] = groups
+    else:
+        for u in users:
+            if str(u.get("telegramChatId", "")).strip() == chat_str and u.get("id") != user.get("id"):
+                u.pop("telegramChatId", None)
+                u.pop("telegramUsername", None)
+        user["telegramChatId"] = chat_str
 
-    user["telegramChatId"] = chat_str
-    if username:
+    if username and not is_group:
         user["telegramUsername"] = username.lstrip("@")
-    user["telegramFirstName"] = first_name or user.get("name", "")
+    if not is_group:
+        user["telegramFirstName"] = first_name or user.get("name", "")
     user["telegramConnectedAt"] = datetime.now().isoformat()
-    # Rotate link code after consumption for security
     user["telegramLinkCode"] = f"ZEC{uuid.uuid4().hex[:6].upper()}"
     save_users(users)
     return True, user
@@ -155,6 +184,7 @@ def unlink_telegram_account(user_id: str) -> bool:
     user.pop("telegramChatId", None)
     user.pop("telegramUsername", None)
     user.pop("telegramConnectedAt", None)
+    user.pop("telegramGroupIds", None)
     save_users(users)
     return True
 
@@ -189,7 +219,6 @@ def get_telegram_bot_username(force_refresh: bool = False) -> str:
 def extract_boleto_amount_from_text(text: str) -> float:
     """Extrai valor de linha digitável de boleto bancário brasileiro se presente no texto."""
     digits = re.sub(r"\D", "", text or "")
-    # Boletos bancários (47 dígitos) ou convênios (48 dígitos) trazem valor nos últimos 10 dígitos
     if len(digits) in (47, 48):
         try:
             cents = int(digits[-10:])
@@ -198,6 +227,51 @@ def extract_boleto_amount_from_text(text: str) -> float:
         except Exception:
             pass
     return 0.0
+
+
+def resolve_sender_caderno(cadernos: list, sender_name: str, explicit_caderno: bool = False, requested_person: str = "", requested_cad_id: str = "") -> tuple[str, str]:
+    """
+    Garante que, em contas vinculadas de casal com 2+ cadernos separados, o lançamento
+    seja direcionado automaticamente para o caderno de quem enviou a mensagem,
+    a menos que outro caderno tenha sido citado explicitamente.
+    """
+    if not cadernos:
+        return "", (requested_person or sender_name or "Casa")
+
+    if len(cadernos) == 1:
+        c = cadernos[0]
+        return c.get("id", ""), c.get("name", requested_person or "Casa")
+
+    # 1. Se usuário pediu explicitamente outro caderno no texto ou na edição manual
+    if explicit_caderno:
+        if requested_cad_id:
+            found = next((c for c in cadernos if c.get("id") == requested_cad_id), None)
+            if found:
+                return found.get("id", ""), found.get("name", "")
+        req_low = (requested_person or "").strip().lower()
+        if req_low:
+            for c in cadernos:
+                c_name = (c.get("name") or "").strip().lower()
+                c_short = re.sub(r"\b(caderno|de|do|da)\b", "", c_name, flags=re.IGNORECASE).strip()
+                if req_low in c_name or c_name in req_low or (c_short and (req_low in c_short or c_short in req_low)):
+                    return c.get("id", ""), c.get("name", "")
+                if req_low.startswith("nat") and "nat" in c_name:
+                    return c.get("id", ""), c.get("name", "")
+
+    # 2. Caso contrário, roteia automaticamente pelo nome de quem enviou a mensagem
+    s_low = (sender_name or "").strip().lower()
+    s_first = s_low.split()[0] if s_low else ""
+    if s_first:
+        for c in cadernos:
+            c_name = (c.get("name") or "").strip().lower()
+            c_short = re.sub(r"\b(caderno|de|do|da)\b", "", c_name, flags=re.IGNORECASE).strip()
+            if s_first in c_name or (c_short and s_first in c_short):
+                return c.get("id", ""), c.get("name", "")
+            if s_first.startswith("nat") and "nat" in c_name:
+                return c.get("id", ""), c.get("name", "")
+
+    # 3. Fallback: primeiro caderno
+    return cadernos[0].get("id", ""), cadernos[0].get("name", requested_person or "Casa")
 
 
 def analyze_financial_image(
@@ -216,27 +290,26 @@ def analyze_financial_image(
         try:
             b64_img = base64.b64encode(image_bytes).decode("ascii")
             prompt = (
-                "Você é o Zeca, assistente financeiro brasileiro do app Organize Aí. "
-                "Analise esta imagem (pode ser cupom fiscal, nota fiscal, comprovante de Pix, "
+                "Você é o Zeca, assistente financeiro do app Organize Aí. "
+                "Analise esta imagem (cupom fiscal, nota fiscal, comprovante de Pix, "
                 "comprovante de cartão de débito/crédito ou boleto bancário). "
-                "Extraia os dados para lançamento financeiro e responda APENAS em JSON válido com os campos:\n"
+                "Responda APENAS em JSON válido com os campos:\n"
                 "{\n"
                 '  "isFinancial": true/false,\n'
-                '  "description": "Nome curto e claro do local/conta/beneficiário (ex: Supermercado Angeloni, Energia Celesc, Pix João)",\n'
+                '  "description": "Nome curto e claro do estabelecimento/conta/beneficiário",\n'
                 '  "amount": 0.00,\n'
                 '  "type": "pix" | "debit" | "card" | "fixed",\n'
                 '  "category": "Alimentação" | "Transporte" | "Saúde & Bem-Estar" | "Habitação" | "Lazer" | "Dízimo / Doações" | "Educação" | "Variável",\n'
-                f'  "dueDate": "DD/MM (use {today_br} se não houver vencimento futuro explícito)",\n'
+                f'  "dueDate": "DD/MM (use {today_br} se não houver vencimento futuro)",\n'
                 '  "isBoleto": true/false,\n'
-                '  "notes": "Resumo curto de itens ou observação"\n'
+                '  "notes": "Resumo curto"\n'
                 "}\n"
                 "Regras:\n"
-                "- Se for boleto / conta de água, luz, internet, condomínio: use type='fixed' e isBoleto=true.\n"
-                "- Se for comprovante de Pix: use type='pix'.\n"
-                "- Se for compra no crédito/parcelado: use type='card'.\n"
-                "- Se for débito ou cupom fiscal sem menção a crédito/Pix: use type='debit'.\n"
-                "- Se houver texto adicional do usuário (legenda), leve em conta: "
-                f"'{caption or ''}'."
+                "- Boleto ou conta de água, luz, internet, condomínio: type='fixed' e isBoleto=true.\n"
+                "- Comprovante de Pix: type='pix'.\n"
+                "- Compra no crédito/parcelada: type='card'.\n"
+                "- Débito ou cupom sem crédito/Pix: type='debit'.\n"
+                f"- Legenda adicional: '{caption or ''}'."
             )
 
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_key}"
@@ -245,19 +318,11 @@ def analyze_financial_image(
                     {
                         "parts": [
                             {"text": prompt},
-                            {
-                                "inlineData": {
-                                    "mimeType": mime_type or "image/jpeg",
-                                    "data": b64_img,
-                                }
-                            },
+                            {"inlineData": {"mimeType": mime_type or "image/jpeg", "data": b64_img}},
                         ]
                     }
                 ],
-                "generationConfig": {
-                    "temperature": 0.1,
-                    "responseMimeType": "application/json",
-                },
+                "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"},
             }
             resp = requests.post(url, json=payload, timeout=25)
             if resp.ok:
@@ -270,7 +335,6 @@ def analyze_financial_image(
                     .strip()
                 )
                 if raw_text:
-                    # Remove possible markdown fences
                     raw_text = re.sub(r"^```json\s*|\s*```$", "", raw_text).strip()
                     extracted = json.loads(raw_text)
                     amt = float(extracted.get("amount") or 0.0)
@@ -283,6 +347,7 @@ def analyze_financial_image(
                     is_boleto = bool(extracted.get("isBoleto"))
 
                     person = default_person or (caderno_names[0] if caderno_names else "Casa")
+                    explicit_cad = False
                     if caption:
                         bot = WhatsAppFinancialBot()
                         cap_parsed = bot.parse_message(
@@ -290,8 +355,9 @@ def analyze_financial_image(
                             default_person=person,
                             available_cadernos=available_cadernos,
                         )
-                        if cap_parsed.get("person"):
+                        if cap_parsed.get("explicitCaderno"):
                             person = cap_parsed["person"]
+                            explicit_cad = True
 
                     parsed = {
                         "valid": amt > 0,
@@ -300,6 +366,7 @@ def analyze_financial_image(
                         "category": cat,
                         "type": pay_type,
                         "person": person,
+                        "explicitCaderno": explicit_cad,
                         "status": "paid" if pay_type in ("pix", "debit") and not is_boleto else "pending",
                         "dueDate": due,
                         "isBoleto": is_boleto,
@@ -309,16 +376,10 @@ def analyze_financial_image(
                         "installments": "À vista",
                         "source": "gemini_vision",
                     }
-                    return {
-                        "success": True,
-                        "visionUsed": True,
-                        "needsGeminiKey": False,
-                        "parsed": parsed,
-                    }
+                    return {"success": True, "visionUsed": True, "needsGeminiKey": False, "parsed": parsed}
         except Exception as e:
             print(f"⚠️ [Zeca Vision] Erro ao chamar Gemini Vision: {e}", flush=True)
 
-    # Fallback gratuito: verifica legenda ou linha digitável de boleto
     fallback_parsed = None
     if caption and caption.strip():
         boleto_amt = extract_boleto_amount_from_text(caption)
@@ -330,6 +391,7 @@ def analyze_financial_image(
                 "category": "Habitação",
                 "type": "fixed",
                 "person": default_person or (caderno_names[0] if caderno_names else "Casa"),
+                "explicitCaderno": False,
                 "status": "pending",
                 "dueDate": today_br,
                 "isBoleto": True,
@@ -357,6 +419,7 @@ def analyze_financial_image(
             "category": "Variável",
             "type": "pix",
             "person": default_person or (caderno_names[0] if caderno_names else "Casa"),
+            "explicitCaderno": False,
             "status": "paid",
             "dueDate": today_br,
             "totalInstallments": 1,
@@ -371,6 +434,18 @@ def analyze_financial_image(
         "needsGeminiKey": not bool(gemini_key),
         "parsed": fallback_parsed,
     }
+
+
+def _advance_month_id(curr_m_id: str, steps: int = 1) -> str:
+    try:
+        y, m = map(int, curr_m_id.split("-"))
+    except Exception:
+        now = datetime.now()
+        y, m = now.year, now.month
+    total_m = (y * 12 + (m - 1)) + steps
+    new_y = total_m // 12
+    new_m = (total_m % 12) + 1
+    return f"{new_y}-{new_m:02d}"
 
 
 def _get_target_month(data: dict, target_month_id: str | None = None) -> dict | None:
@@ -388,7 +463,7 @@ def _get_target_month(data: dict, target_month_id: str | None = None) -> dict | 
 def build_month_summary_text(data: dict, month_id: str | None = None) -> str:
     month = _get_target_month(data, month_id)
     if not month:
-        return "📊 Ainda não encontrei nenhum mês ativo no seu painel."
+        return "Ainda não há nenhum mês ativo no seu painel."
 
     incomes = month.get("incomes", [])
     total_income_expected = sum(float(i.get("amount", 0) or 0) for i in incomes)
@@ -426,142 +501,392 @@ def build_month_summary_text(data: dict, month_id: str | None = None) -> str:
     acc_bal = month.get("accountBalance")
 
     lines = [
-        f"📊 *Resumo de {month.get('name', month.get('id'))}*",
+        f"*Resumo de {month.get('name', month.get('id'))}*",
         "",
-        f"💵 *Entradas Previstas:* R$ {fmt_brl(total_income_expected)} (Recebido: R$ {fmt_brl(total_income_received)})",
-        f"💸 *Total de Saídas:* R$ {fmt_brl(total_expenses)}",
-        f"  • ⚡ Pix / Débito: R$ {fmt_brl(total_pix_debit)}",
-        f"  • 💳 Cartões de Crédito: R$ {fmt_brl(total_cards)}",
-        f"  • 📌 Fixas / Boletos / Parcelas: R$ {fmt_brl(total_fixed_others)}",
+        f"• *Entradas Previstas:* R$ {fmt_brl(total_income_expected)} (Recebido: R$ {fmt_brl(total_income_received)})",
+        f"• *Total de Saídas:* R$ {fmt_brl(total_expenses)}",
+        f"  - Pix / Débito: R$ {fmt_brl(total_pix_debit)}",
+        f"  - Cartões de Crédito: R$ {fmt_brl(total_cards)}",
+        f"  - Fixas / Boletos / Parcelas: R$ {fmt_brl(total_fixed_others)}",
         "",
-        f"✅ *Já Pago:* R$ {fmt_brl(total_paid)}  |  ⏳ *A Vencer:* R$ {fmt_brl(total_pending)}",
-        f"📈 *Saldo Projetado do Mês:* R$ {fmt_brl(projected_balance)}",
+        f"• *Já Pago:* R$ {fmt_brl(total_paid)}  |  *A Vencer:* R$ {fmt_brl(total_pending)}",
+        f"• *Saldo Projetado do Mês:* R$ {fmt_brl(projected_balance)}",
     ]
     if acc_bal is not None:
-        lines.append(f"🏦 *Saldo Atual em Conta:* R$ {fmt_brl(acc_bal)}")
+        lines.append(f"• *Saldo em Conta:* R$ {fmt_brl(acc_bal)}")
     return "\n".join(lines)
 
 
 def build_cards_summary_text(data: dict, month_id: str | None = None) -> str:
     month = _get_target_month(data, month_id)
     if not month:
-        return "💳 Nenhum mês encontrado para consultar cartões."
+        return "Nenhum mês encontrado para consultar cartões."
 
     cards = [e for e in month.get("expenses", []) if e.get("type") == "card"]
     if not cards:
-        return f"💳 Você ainda não tem nenhuma fatura de cartão registrada em *{month.get('name', month.get('id'))}*."
+        return f"Você ainda não tem nenhuma fatura de cartão registrada em *{month.get('name', month.get('id'))}*."
 
     total_all = 0.0
-    lines = [f"💳 *Faturas de Cartão — {month.get('name', month.get('id'))}*", ""]
+    lines = [f"*Faturas de Cartão — {month.get('name', month.get('id'))}*", ""]
     for c in cards:
         subs = c.get("subItems", [])
         amt = sum(float(s.get("amount", 0) or 0) for s in subs) if subs else float(c.get("amount", 0) or 0)
         total_all += amt
-        status_emoji = "✅" if c.get("status") == "paid" else "⏳"
+        status_label = "Pago" if c.get("status") == "paid" else "Em aberto"
         lines.append(
-            f"{status_emoji} *{c.get('description', 'Cartão')}* ({c.get('person', 'Geral')}): *R$ {fmt_brl(amt)}* ({len(subs)} lançamentos)"
+            f"• *{c.get('description', 'Cartão')}* ({c.get('person', 'Geral')}): R$ {fmt_brl(amt)} ({len(subs)} lançamentos — {status_label})"
         )
     lines.append("")
-    lines.append(f"🧮 *Total nos Cartões:* R$ {fmt_brl(total_all)}")
+    lines.append(f"*Total nos Cartões:* R$ {fmt_brl(total_all)}")
     return "\n".join(lines)
 
 
-def commit_parsed_expense(data: dict, user_id: str, parsed: dict, month_id: str | None = None) -> tuple[bool, dict]:
+def build_saldo_text(data: dict, month_id: str | None = None) -> str:
+    month = _get_target_month(data, month_id)
+    acc_bal = float((month or {}).get("accountBalance") or 0.0)
+    boxes = data.get("savingsBoxes") or []
+    total_saved = sum(float(b.get("currentAmount", 0) or 0) for b in boxes)
+    total_net = acc_bal + total_saved
+
+    lines = [
+        "*Saldo Geral & Reservas*",
+        "",
+        f"• *Disponível em Conta:* R$ {fmt_brl(acc_bal)}",
+        f"• *Total Guardado (Caixinhas):* R$ {fmt_brl(total_saved)}",
+    ]
+
+    if boxes:
+        lines.append("")
+        lines.append("*Detalhamento do que está guardado:*")
+        for b in boxes:
+            b_name = b.get("name") or "Caixinha"
+            b_val = float(b.get("currentAmount", 0) or 0)
+            target_val = float(b.get("targetAmount", 0) or 0)
+            if target_val > 0:
+                pct = min(100, int(round((b_val / target_val) * 100)))
+                lines.append(f"  - {b_name}: R$ {fmt_brl(b_val)} ({pct}% da meta de R$ {fmt_brl(target_val)})")
+            else:
+                lines.append(f"  - {b_name}: R$ {fmt_brl(b_val)}")
+    else:
+        lines.append("  - Nenhuma caixinha criada ainda.")
+
+    lines.append("")
+    lines.append(f"*Total Disponível + Guardado:* R$ {fmt_brl(total_net)}")
+    return "\n".join(lines)
+
+
+def _parse_entry_date(entry: dict, month_id: str) -> datetime | None:
+    created_at = entry.get("createdAt")
+    if created_at:
+        try:
+            return datetime.fromisoformat(str(created_at).replace("Z", "+00:00")).replace(tzinfo=None)
+        except Exception:
+            pass
+
+    due = str(entry.get("dueDate") or "").strip()
+    try:
+        m_year, m_mon = map(int, month_id.split("-"))
+    except Exception:
+        now = datetime.now()
+        m_year, m_mon = now.year, now.month
+
+    if re.match(r"^\d{1,2}/\d{1,2}(?:/\d{2,4})?$", due):
+        parts = due.split("/")
+        d_day = int(parts[0])
+        d_mon = int(parts[1])
+        d_year = int(parts[2]) if len(parts) == 3 else m_year
+        if d_year < 100:
+            d_year += 2000
+        try:
+            return datetime(d_year, d_mon, min(28, max(1, d_day)))
+        except Exception:
+            pass
+    elif due.isdigit():
+        d_day = min(28, max(1, int(due)))
+        try:
+            return datetime(m_year, m_mon, d_day)
+        except Exception:
+            pass
+
+    return datetime(m_year, m_mon, 15)
+
+
+def build_statement_text(data: dict, days: int = 30) -> str:
+    days = max(1, min(90, int(days or 30)))
+    now = datetime.now()
+    cutoff = (now - timedelta(days=days)).replace(hour=0, minute=0, second=0, microsecond=0)
+    end_dt = now.replace(hour=23, minute=59, second=59)
+
+    entries = []
+    seen_keys = set()
+
+    for m in data.get("months", []):
+        m_id = m.get("id", "")
+        if not m_id:
+            continue
+
+        # Incomes
+        for inc in m.get("incomes", []):
+            amt = float(inc.get("amount", 0) or 0)
+            if amt <= 0:
+                continue
+            dt = _parse_entry_date(inc, m_id)
+            if dt and cutoff <= dt <= end_dt:
+                key = ("inc", inc.get("id") or inc.get("description"), amt, dt.strftime("%Y-%m-%d"))
+                if key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                entries.append({
+                    "dt": dt,
+                    "sign": "+",
+                    "amount": amt,
+                    "desc": inc.get("description") or "Entrada",
+                    "method": "Receita" if inc.get("status") == "received" else "Receita prev.",
+                    "person": inc.get("person") or "",
+                })
+
+        # Expenses & Card Subitems
+        for exp in m.get("expenses", []):
+            etype = exp.get("type", "fixed")
+            person = exp.get("person") or ""
+            if etype == "card":
+                for sub in exp.get("subItems", []):
+                    amt = float(sub.get("amount", 0) or 0)
+                    if amt <= 0:
+                        continue
+                    dt = _parse_entry_date(sub, m_id)
+                    if dt and cutoff <= dt <= end_dt:
+                        key = ("sub", sub.get("id") or sub.get("description"), amt, dt.strftime("%Y-%m-%d"))
+                        if key in seen_keys:
+                            continue
+                        seen_keys.add(key)
+                        entries.append({
+                            "dt": dt,
+                            "sign": "-",
+                            "amount": amt,
+                            "desc": sub.get("description") or "Compra no Cartão",
+                            "method": "Cartão",
+                            "person": person,
+                        })
+            else:
+                amt = float(exp.get("amount", 0) or 0)
+                if amt <= 0:
+                    continue
+                dt = _parse_entry_date(exp, m_id)
+                if dt and cutoff <= dt <= end_dt:
+                    key = ("exp", exp.get("id") or exp.get("description"), amt, dt.strftime("%Y-%m-%d"))
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    method_map = {"pix": "PIX", "debit": "Débito", "fixed": "Fixa/Boleto", "installment": "Parcela", "recurrent": "Recorrente"}
+                    entries.append({
+                        "dt": dt,
+                        "sign": "-",
+                        "amount": amt,
+                        "desc": exp.get("description") or "Despesa",
+                        "method": method_map.get(etype, "Saída"),
+                        "person": person,
+                    })
+
+    entries.sort(key=lambda x: x["dt"], reverse=True)
+
+    total_in = sum(e["amount"] for e in entries if e["sign"] == "+")
+    total_out = sum(e["amount"] for e in entries if e["sign"] == "-")
+    net = total_in - total_out
+
+    lines = [
+        f"*Extrato dos últimos {days} dias* ({cutoff.strftime('%d/%m')} a {now.strftime('%d/%m')})",
+        "",
+    ]
+
+    if not entries:
+        lines.append(f"Nenhuma movimentação registrada nos últimos {days} dias.")
+    else:
+        for e in entries[:35]:
+            p_suffix = f" ({e['person']})" if e["person"] else ""
+            lines.append(
+                f"• {e['dt'].strftime('%d/%m')} | {e['sign']} R$ {fmt_brl(e['amount'])} — {e['desc']} [{e['method']}]{p_suffix}"
+            )
+        if len(entries) > 35:
+            lines.append(f"... e mais {len(entries) - 35} movimentações no período.")
+
+    lines.extend([
+        "",
+        f"• *Total que entrou:* R$ {fmt_brl(total_in)}",
+        f"• *Total que saiu:* R$ {fmt_brl(total_out)}",
+        f"• *Balanço do período:* {'+' if net >= 0 else '-'} R$ {fmt_brl(abs(net))}",
+    ])
+    return "\n".join(lines)
+
+
+def commit_parsed_expense(
+    data: dict, user_id: str, parsed: dict, month_id: str | None = None, sender_name: str | None = None
+) -> tuple[bool, dict]:
     ensure_cadernos = _storage.get("ensure_cadernos")
     save_data = _storage.get("save_data")
 
     if ensure_cadernos:
-        ensure_cadernos(data, parsed.get("person") or "Usuário")
+        ensure_cadernos(data, sender_name or parsed.get("person") or "Usuário")
 
-    target_m_id = parsed.get("target_month_id") or month_id or data.get("activeMonth")
+    target_m_id = parsed.get("target_month_id") or month_id or data.get("activeMonth") or datetime.now().strftime("%Y-%m")
     target_month = _get_target_month(data, target_m_id)
     if not target_month:
         return False, {"error": "Nenhum mês ativo disponível."}
 
     cadernos = data.get("cadernos", [])
-    target_cad_id = parsed.get("cadernoId") or ""
-    p_name = str(parsed.get("person") or "Casa").strip()
-    p_lower = p_name.lower()
-
-    if not target_cad_id:
-        for c in cadernos:
-            c_name_lower = c.get("name", "").lower()
-            if p_lower and (p_lower in c_name_lower or c_name_lower in p_lower):
-                target_cad_id = c.get("id")
-                p_name = c.get("name", p_name)
-                break
-        if not target_cad_id and cadernos:
-            target_cad_id = cadernos[0].get("id")
-            if p_lower in ("casa", "usuario", "usuário", ""):
-                p_name = cadernos[0].get("name", p_name)
+    target_cad_id, p_name = resolve_sender_caderno(
+        cadernos=cadernos,
+        sender_name=sender_name or "",
+        explicit_caderno=bool(parsed.get("explicitCaderno", False)),
+        requested_person=str(parsed.get("person") or ""),
+        requested_cad_id=str(parsed.get("cadernoId") or ""),
+    )
 
     parsed["person"] = p_name
+    parsed["cadernoId"] = target_cad_id
     pay_type = parsed.get("type", "debit")
     amount = round(float(parsed.get("amount", 0.0)), 2)
+    total_inst = max(1, int(parsed.get("totalInstallments", 1) or 1))
+    curr_inst_start = max(1, int(parsed.get("currentInstallment", 1) or 1))
+    now_iso = datetime.now().isoformat()
 
-    if pay_type == "card":
-        existing_card = next(
-            (
-                e
-                for e in target_month.get("expenses", [])
-                if e.get("type") == "card"
-                and (e.get("cadernoId") == target_cad_id or str(e.get("person", "")).lower() == p_lower)
-            ),
-            None,
-        )
-        if not existing_card:
-            existing_card = next((e for e in target_month.get("expenses", []) if e.get("type") == "card"), None)
+    created_parcels = []
 
-        total_inst = int(parsed.get("totalInstallments", 1) or 1)
-        curr_inst = int(parsed.get("currentInstallment", 1) or 1)
-        inst_label = parsed.get("installments") or ("À vista" if total_inst == 1 else f"{curr_inst}/{total_inst}")
-        sub_id = f"sub-{int(datetime.now().timestamp() * 1000)}"
-        new_sub = {
-            "id": sub_id,
-            "description": parsed.get("description", "Compra no Cartão"),
-            "amount": amount,
-            "category": parsed.get("category", "Variável"),
-            "dueDate": parsed.get("dueDate", "10"),
-            "type": "variable",
-            "totalInstallments": total_inst,
-            "currentInstallment": curr_inst,
-            "installments": inst_label,
-        }
+    if pay_type == "card" or total_inst > 1:
+        # Lança parcela inicial e todas as futuras automaticamente nos próximos meses
+        first_card = None
+        remaining_count = max(1, (total_inst - curr_inst_start) + 1)
 
-        if existing_card:
-            existing_card.setdefault("subItems", []).append(new_sub)
-            existing_card["amount"] = round(
-                sum(float(s.get("amount", 0.0) or 0.0) for s in existing_card["subItems"]), 2
-            )
-            card_id = existing_card.get("id")
-        else:
-            card_id = f"card-{int(datetime.now().timestamp() * 1000)}"
-            existing_card = {
-                "id": card_id,
+        for offset in range(remaining_count):
+            inst_num = curr_inst_start + offset
+            m_id_loop = target_month["id"] if offset == 0 else _advance_month_id(target_month["id"], offset)
+            m_obj = _get_target_month(data, m_id_loop)
+            if not m_obj:
+                continue
+
+            if pay_type == "card":
+                p_low = p_name.lower()
+                existing_card = next(
+                    (
+                        e
+                        for e in m_obj.get("expenses", [])
+                        if e.get("type") == "card"
+                        and (e.get("cadernoId") == target_cad_id or str(e.get("person", "")).lower() == p_low)
+                    ),
+                    None,
+                )
+                if not existing_card:
+                    existing_card = next((e for e in m_obj.get("expenses", []) if e.get("type") == "card"), None)
+
+                inst_label = "À vista" if total_inst == 1 else f"{inst_num}/{total_inst}"
+                sub_id = f"sub-{int(datetime.now().timestamp() * 1000)}-{offset}"
+                new_sub = {
+                    "id": sub_id,
+                    "description": parsed.get("description", "Compra no Cartão"),
+                    "amount": amount,
+                    "category": parsed.get("category", "Variável"),
+                    "dueDate": parsed.get("dueDate", datetime.now().strftime("%d/%m")),
+                    "type": "variable",
+                    "totalInstallments": total_inst,
+                    "currentInstallment": inst_num,
+                    "installments": inst_label,
+                    "createdAt": now_iso,
+                }
+
+                if existing_card:
+                    existing_card.setdefault("subItems", []).append(new_sub)
+                    existing_card["amount"] = round(
+                        sum(float(s.get("amount", 0.0) or 0.0) for s in existing_card["subItems"]), 2
+                    )
+                    card_id = existing_card.get("id")
+                else:
+                    card_id = f"card-{int(datetime.now().timestamp() * 1000)}-{offset}"
+                    existing_card = {
+                        "id": card_id,
+                        "person": p_name,
+                        "cadernoId": target_cad_id,
+                        "category": "Cartão de Crédito",
+                        "description": f"Cartão {p_name}",
+                        "amount": amount,
+                        "dueDate": "10",
+                        "status": "pending",
+                        "type": "card",
+                        "totalInstallments": 1,
+                        "currentInstallment": 1,
+                        "installments": "À vista",
+                        "subItems": [new_sub],
+                    }
+                    m_obj.setdefault("expenses", []).append(existing_card)
+
+                if offset == 0:
+                    first_card = existing_card
+
+                created_parcels.append({
+                    "monthId": m_obj["id"],
+                    "expenseId": card_id,
+                    "subItemId": sub_id,
+                    "amount": amount,
+                    "type": "card",
+                })
+            else:
+                # Parcelamento fora de cartão
+                exp_id = f"exp-{int(datetime.now().timestamp() * 1000)}-{offset}"
+                inst_label = f"{inst_num}/{total_inst}"
+                desc_inst = f"{parsed.get('description', 'Parcela')} ({inst_label})"
+                new_exp = {
+                    "id": exp_id,
+                    "person": p_name,
+                    "cadernoId": target_cad_id,
+                    "category": parsed.get("category", "Variável"),
+                    "description": desc_inst,
+                    "amount": amount,
+                    "dueDate": parsed.get("dueDate", datetime.now().strftime("%d/%m")),
+                    "status": "pending",
+                    "type": "installment",
+                    "totalInstallments": total_inst,
+                    "currentInstallment": inst_num,
+                    "installments": inst_label,
+                    "subItems": [],
+                    "createdAt": now_iso,
+                }
+                m_obj.setdefault("expenses", []).append(new_exp)
+                if offset == 0:
+                    first_card = new_exp
+                created_parcels.append({
+                    "monthId": m_obj["id"],
+                    "expenseId": exp_id,
+                    "subItemId": "",
+                    "amount": amount,
+                    "type": "installment",
+                })
+
+        inst_tracking_id = None
+        if total_inst > 1:
+            inst_tracking_id = f"inst-{int(datetime.now().timestamp() * 1000)}"
+            data.setdefault("futureInstallments", []).append({
+                "id": inst_tracking_id,
                 "person": p_name,
-                "cadernoId": target_cad_id,
-                "category": "Cartão de Crédito",
-                "description": f"Cartão {p_name}",
-                "amount": amount,
-                "dueDate": "10",
-                "status": "pending",
-                "type": "card",
-                "totalInstallments": 1,
-                "currentInstallment": 1,
-                "installments": "À vista",
-                "subItems": [new_sub],
-            }
-            target_month.setdefault("expenses", []).append(existing_card)
+                "description": parsed.get("description", "Parcelamento"),
+                "card": f"Cartão {p_name}" if pay_type == "card" else f"Parcelamento ({p_name})",
+                "installmentAmount": amount,
+                "currentInstallment": curr_inst_start,
+                "totalInstallments": total_inst,
+                "endMonth": f"+{total_inst - curr_inst_start} meses",
+                "status": "active",
+            })
 
+        primary_ref = created_parcels[0] if created_parcels else {}
         action_meta = {
-            "monthId": target_month["id"],
-            "expenseId": card_id,
-            "subItemId": sub_id,
+            "monthId": primary_ref.get("monthId", target_month["id"]),
+            "expenseId": primary_ref.get("expenseId", ""),
+            "subItemId": primary_ref.get("subItemId", ""),
             "amount": amount,
-            "type": "card",
-            "description": new_sub["description"],
+            "type": pay_type,
+            "description": parsed.get("description", "Compra no Cartão"),
             "deductedBalance": False,
-            "createdAt": datetime.now().isoformat(),
+            "createdParcels": created_parcels,
+            "futureInstId": inst_tracking_id,
+            "createdAt": now_iso,
         }
         data["lastZecaAction"] = action_meta
         if save_data:
@@ -575,13 +900,13 @@ def commit_parsed_expense(data: dict, user_id: str, parsed: dict, month_id: str 
         )
         return True, {
             "reply": reply,
-            "expense": existing_card,
+            "expense": first_card,
             "action": action_meta,
             "monthId": target_month["id"],
             "accountBalance": target_month.get("accountBalance"),
         }
 
-    # Regular expense: pix, debit, fixed, variable
+    # Despesa regular à vista / fixa / boleto (1x)
     exp_id = f"exp-{int(datetime.now().timestamp() * 1000)}"
     status = parsed.get("status") or ("paid" if pay_type in ("pix", "debit", "variable") else "pending")
     new_exp = {
@@ -598,6 +923,7 @@ def commit_parsed_expense(data: dict, user_id: str, parsed: dict, month_id: str 
         "currentInstallment": 1,
         "installments": "À vista",
         "subItems": [],
+        "createdAt": now_iso,
     }
     target_month.setdefault("expenses", []).append(new_exp)
 
@@ -617,7 +943,8 @@ def commit_parsed_expense(data: dict, user_id: str, parsed: dict, month_id: str 
         "type": pay_type,
         "description": new_exp["description"],
         "deductedBalance": deducted,
-        "createdAt": datetime.now().isoformat(),
+        "createdParcels": [{"monthId": target_month["id"], "expenseId": exp_id, "subItemId": "", "amount": amount, "type": pay_type}],
+        "createdAt": now_iso,
     }
     data["lastZecaAction"] = action_meta
     if save_data:
@@ -644,69 +971,86 @@ def undo_last_zeca_action(
     save_data = _storage.get("save_data")
     last = data.get("lastZecaAction")
 
-    target_m_id = month_id or (last.get("monthId") if last else None)
-    target_e_id = exp_id or (last.get("expenseId") if last else None)
-    target_s_id = sub_id if sub_id is not None else (last.get("subItemId") if last else "")
+    parcels_to_remove = []
+    # Se temos lastZecaAction correspondente (ou chamada direta /desfazer), remove todas as parcelas associadas
+    if last and (not exp_id or exp_id == last.get("expenseId")) and last.get("createdParcels"):
+        parcels_to_remove = last.get("createdParcels", [])
+    elif month_id and exp_id:
+        parcels_to_remove = [{"monthId": month_id, "expenseId": exp_id, "subItemId": sub_id or ""}]
+    elif last and last.get("monthId") and last.get("expenseId"):
+        parcels_to_remove = [{"monthId": last["monthId"], "expenseId": last["expenseId"], "subItemId": last.get("subItemId", "")}]
 
-    if not target_m_id or not target_e_id:
-        return False, "🤔 Não encontrei nenhum lançamento recente do Zeca para desfazer."
+    if not parcels_to_remove:
+        return False, "Não encontrei nenhum lançamento recente do Zeca para desfazer."
 
-    month = next((m for m in data.get("months", []) if m.get("id") == target_m_id), None)
-    if not month:
-        return False, "⚠️ O mês desse lançamento não foi encontrado."
+    removed_desc = (last or {}).get("description")
+    removed_amt = float((last or {}).get("amount") or 0.0)
+    removed_count = 0
 
-    removed_desc = None
-    removed_amt = 0.0
-    removed_type = ""
+    for ref in parcels_to_remove:
+        m_id = ref.get("monthId")
+        e_id = ref.get("expenseId")
+        s_id = ref.get("subItemId", "")
+        month = next((m for m in data.get("months", []) if m.get("id") == m_id), None)
+        if not month:
+            continue
 
-    if target_s_id:
-        card = next((e for e in month.get("expenses", []) if e.get("id") == target_e_id), None)
-        if card:
-            subs = card.get("subItems", [])
-            sub = next((s for s in subs if s.get("id") == target_s_id), None)
-            if sub:
-                removed_desc = sub.get("description", "Item")
-                removed_amt = float(sub.get("amount", 0.0) or 0.0)
-                removed_type = "card"
-                card["subItems"] = [s for s in subs if s.get("id") != target_s_id]
-                card["amount"] = round(sum(float(s.get("amount", 0.0) or 0.0) for s in card["subItems"]), 2)
-    else:
-        exp = next((e for e in month.get("expenses", []) if e.get("id") == target_e_id), None)
-        if exp:
-            removed_desc = exp.get("description", "Despesa")
-            removed_amt = float(exp.get("amount", 0.0) or 0.0)
-            removed_type = exp.get("type", "")
-            month["expenses"] = [e for e in month.get("expenses", []) if e.get("id") != target_e_id]
-            if exp.get("status") == "paid" and removed_type in ("debit", "pix", "variable"):
-                if month.get("accountBalance") is not None:
-                    month["accountBalance"] = round(float(month["accountBalance"]) + removed_amt, 2)
+        if s_id:
+            card = next((e for e in month.get("expenses", []) if e.get("id") == e_id), None)
+            if card:
+                subs = card.get("subItems", [])
+                sub = next((s for s in subs if s.get("id") == s_id), None)
+                if sub:
+                    removed_desc = removed_desc or sub.get("description", "Item")
+                    removed_amt = removed_amt or float(sub.get("amount", 0.0) or 0.0)
+                    card["subItems"] = [s for s in subs if s.get("id") != s_id]
+                    card["amount"] = round(sum(float(s.get("amount", 0.0) or 0.0) for s in card["subItems"]), 2)
+                    removed_count += 1
+        else:
+            exp = next((e for e in month.get("expenses", []) if e.get("id") == e_id), None)
+            if exp:
+                removed_desc = removed_desc or exp.get("description", "Despesa")
+                removed_amt = removed_amt or float(exp.get("amount", 0.0) or 0.0)
+                exp_type = exp.get("type", "")
+                month["expenses"] = [e for e in month.get("expenses", []) if e.get("id") != e_id]
+                if exp.get("status") == "paid" and exp_type in ("debit", "pix", "variable"):
+                    if month.get("accountBalance") is not None:
+                        month["accountBalance"] = round(float(month["accountBalance"]) + float(exp.get("amount", 0.0) or 0.0), 2)
+                removed_count += 1
 
-    if not removed_desc:
-        return False, "⚠️ Esse lançamento já foi removido anteriormente."
+    if removed_count == 0:
+        return False, "Esse lançamento já foi removido anteriormente."
+
+    # Remove registro futuro de parcelas se existir
+    if last and last.get("futureInstId"):
+        fid = last.get("futureInstId")
+        data["futureInstallments"] = [f for f in data.get("futureInstallments", []) if f.get("id") != fid]
 
     data.pop("lastZecaAction", None)
     if save_data:
         save_data(data, user_id)
 
+    parcel_note = f" ({removed_count} parcelas removidas)" if removed_count > 1 else ""
     return (
         True,
-        f"🗑️ *Lançamento desfeito!*\n\nRemovi *\"{removed_desc}\"* (R$ {fmt_brl(removed_amt)}) do seu caderno.",
+        f"*Lançamento desfeito*{parcel_note}\n\nRemovi *\"{removed_desc or 'Item'}\"* (R$ {fmt_brl(removed_amt)}) do seu caderno.",
     )
 
 
 def build_help_reply() -> str:
     return (
-        "👋 *Fala aí! Aqui é o Zeca do Organize Aí!* 🤖\n\n"
-        "Você pode falar comigo por *texto, áudio ou foto de comprovante/boleto*:\n\n"
-        "💸 *Para lançar gastos:*\n"
-        "• _\"Almoço 35 no Pix\"_\n"
-        "• _\"Farmácia 68,90 no crédito\"_\n"
-        "• _\"Mercado 240 em 3x no cartão\"_\n"
-        "• Ou mande uma **foto** do cupom fiscal, comprovante de Pix ou boleto!\n\n"
-        "📊 *Para consultar na hora:*\n"
-        "• _/resumo_ ou _\"quanto gastei?\"_\n"
-        "• _/fatura_ ou _\"total do cartão\"_\n"
-        "• _/desfazer_ ou _\"apagar último\"_"
+        "*Zeca — Organize Aí*\n\n"
+        "Você pode mandar gastos por *texto, áudio ou foto* de comprovante/boleto:\n\n"
+        "*Para lançar gastos:*\n"
+        "• \"Almoço 35 no Pix\"\n"
+        "• \"Farmácia 68,90 no crédito\"\n"
+        "• \"Tênis 400 em 4x no cartão\"\n\n"
+        "*Comandos rápidos:*\n"
+        "• /resumo — Resumo do mês e projeção\n"
+        "• /fatura — Total das faturas de cartão\n"
+        "• /extrato — Extrato por período (7, 15, 20 ou 30 dias)\n"
+        "• #saldo (ou /saldo) — Conta corrente + caixinhas guardadas\n"
+        "• /desfazer — Apagar o último lançamento"
     )
 
 
@@ -719,7 +1063,7 @@ def process_zeca_message(
     preview_only: bool = False,
     parsed_override: dict | None = None,
 ) -> dict:
-    """Processa consultas, desfazer e lançamentos de forma unificada para Telegram, Web e WhatsApp."""
+    """Processa consultas, extrato, saldo, desfazer e lançamentos de forma unificada."""
     load_data = _storage.get("load_data")
     get_users = _storage.get("get_users")
     ensure_cadernos = _storage.get("ensure_cadernos")
@@ -732,18 +1076,19 @@ def process_zeca_message(
         user_obj = next((u for u in get_users() if u.get("id") == user_id), None)
 
     display_name = sender_name or (user_obj.get("name") if user_obj else None) or "Usuário"
-    first_name = display_name.split()[0] if display_name else "Casa"
-
     if ensure_cadernos:
         ensure_cadernos(data, display_name)
 
     cadernos = data.get("cadernos", [])
-    default_person = cadernos[0].get("name", first_name) if cadernos else first_name
+    _, default_person = resolve_sender_caderno(cadernos, display_name, explicit_caderno=False)
     active_m_id = month_id or data.get("activeMonth") or datetime.now().strftime("%Y-%m")
 
-    # 1. Commit direto quando o usuário já revisou/editou o preview ou foto
+    # 1. Commit direto após conferência na tela ou visão
     if parsed_override and isinstance(parsed_override, dict):
-        ok, res = commit_parsed_expense(data, user_id, parsed_override, month_id=active_m_id)
+        parsed_override.setdefault("explicitCaderno", True)
+        ok, res = commit_parsed_expense(
+            data, user_id, parsed_override, month_id=active_m_id, sender_name=display_name
+        )
         if not ok:
             return {"success": False, "error": res.get("error", "Erro ao salvar.")}
         return {
@@ -755,49 +1100,65 @@ def process_zeca_message(
             "data": data,
         }
 
-    clean_text = (text or "").strip()
+    # Remove @BotUsername em grupos para comandos tipo /resumo@Zeca_OrganizeAi_bot
+    clean_text = re.sub(r"^(/\w+)@\S+", r"\1", (text or "").strip())
     t_lower = clean_text.lower()
 
-    # 2. Intents de comando / consulta
+    # 2. Comando Desfazer
     if t_lower in ("/desfazer", "desfazer", "apagar ultimo", "apagar último", "desfaz", "errei", "cancelar ultimo"):
         ok, msg = undo_last_zeca_action(data, user_id)
-        return {
-            "success": ok,
-            "intent": "undo",
-            "reply": msg,
-            "data": data,
-        }
+        return {"success": ok, "intent": "undo", "reply": msg, "data": data}
 
+    # 3. Comando #saldo / /saldo (Conta + Caixinhas Guardadas)
     if (
-        t_lower in ("/resumo", "resumo", "saldo", "extrato")
-        or any(k in t_lower for k in ["quanto gastei", "quanto já gastei", "quanto ja gastei", "resumo do mes", "resumo do mês", "como estou", "quanto sobra"])
+        t_lower in ("#saldo", "/saldo", "saldo", "meu saldo", "saldo em conta", "caixinhas")
+        or any(k in t_lower for k in ["#saldo", "/saldo", "quanto tenho guardado", "quanto tem na conta", "saldo e caixinha"])
+    ):
+        msg = build_saldo_text(data, active_m_id)
+        return {"success": True, "intent": "query_saldo", "reply": msg}
+
+    # 4. Comando /extrato (7, 15, 20 ou 30 dias)
+    ext_match = re.match(r"^(?:/extrato|#extrato|extrato)(?:\s+(?:de\s+|dos\s+[uú]ltimos\s+)?(\d{1,2})\s*(?:d|dias?)?)?$", t_lower)
+    if ext_match or "extrato bancario" in t_lower or "extrato bancário" in t_lower or "extrato do mes" in t_lower or "extrato do mês" in t_lower:
+        days_arg = None
+        if ext_match and ext_match.group(1):
+            days_arg = int(ext_match.group(1))
+        else:
+            d_search = re.search(r"(\d{1,2})\s*dias?", t_lower)
+            if d_search:
+                days_arg = int(d_search.group(1))
+
+        if days_arg is None and channel == "telegram":
+            return {
+                "success": True,
+                "intent": "ask_extrato_period",
+                "reply": "*Extrato Bancário*\n\nSelecione o período desejado abaixo:",
+            }
+
+        msg = build_statement_text(data, days=days_arg or 30)
+        return {"success": True, "intent": "query_extrato", "reply": msg}
+
+    # 5. Comando /resumo
+    if (
+        t_lower in ("/resumo", "resumo", "como estou")
+        or any(k in t_lower for k in ["quanto gastei", "quanto já gastei", "quanto ja gastei", "resumo do mes", "resumo do mês", "quanto sobra"])
     ):
         msg = build_month_summary_text(data, active_m_id)
-        return {
-            "success": True,
-            "intent": "query_summary",
-            "reply": msg,
-        }
+        return {"success": True, "intent": "query_summary", "reply": msg}
 
+    # 6. Comando /fatura
     if (
         t_lower in ("/fatura", "fatura", "faturas")
         or any(k in t_lower for k in ["total do cartao", "total do cartão", "quanto deu o cartao", "quanto deu o cartão", "quanto ta a fatura", "quanto tá a fatura"])
     ):
         msg = build_cards_summary_text(data, active_m_id)
-        return {
-            "success": True,
-            "intent": "query_cards",
-            "reply": msg,
-        }
+        return {"success": True, "intent": "query_cards", "reply": msg}
 
+    # 7. Ajuda / Saudações
     if t_lower in ("/ajuda", "/help", "ajuda", "help", "oi", "olá", "ola", "bom dia", "boa tarde", "boa noite", "fala zeca", "zeca", "teste"):
-        return {
-            "success": True,
-            "intent": "help",
-            "reply": build_help_reply(),
-        }
+        return {"success": True, "intent": "help", "reply": build_help_reply()}
 
-    # 3. Boleto digitável puro
+    # 8. Boleto digitável puro
     boleto_amt = extract_boleto_amount_from_text(clean_text)
     if boleto_amt > 0:
         parsed = {
@@ -807,6 +1168,7 @@ def process_zeca_message(
             "category": "Habitação",
             "type": "fixed",
             "person": default_person,
+            "explicitCaderno": False,
             "status": "pending",
             "dueDate": datetime.now().strftime("%d/%m"),
             "totalInstallments": 1,
@@ -828,20 +1190,15 @@ def process_zeca_message(
             "success": True,
             "intent": "not_understood",
             "reply": (
-                "🤔 Não identifiquei nenhum valor nessa mensagem.\n\n"
-                "Tente mandar assim: _\"Mercado 85 no Pix\"_ ou _\"Resumo do mês\"_."
+                "Não identifiquei um valor nessa mensagem.\n\n"
+                "Exemplos: \"Mercado 85 no Pix\", \"#saldo\" ou \"/extrato\"."
             ),
         }
 
     if preview_only:
-        return {
-            "success": True,
-            "intent": "expense_preview",
-            "parsed": parsed,
-            "cadernos": cadernos,
-        }
+        return {"success": True, "intent": "expense_preview", "parsed": parsed, "cadernos": cadernos}
 
-    ok, res = commit_parsed_expense(data, user_id, parsed, month_id=active_m_id)
+    ok, res = commit_parsed_expense(data, user_id, parsed, month_id=active_m_id, sender_name=display_name)
     if not ok:
         return {"success": False, "error": res.get("error", "Erro ao lançar.")}
 
@@ -859,6 +1216,14 @@ def process_zeca_message(
 # -------------------------------------------------------------
 # INTEGRAÇÃO OFICIAL TELEGRAM BOT API (POLLING + WEBHOOK)
 # -------------------------------------------------------------
+def _to_telegram_html(text: str) -> str:
+    """Converte *negrito* e _itálico_ simples para HTML seguro do Telegram sem quebrar com '_'."""
+    escaped = html.escape(text or "", quote=False)
+    escaped = re.sub(r"\*([^*\n]+)\*", r"<b>\1</b>", escaped)
+    escaped = re.sub(r"(?<!\w)_([^_\n]+)_(?!\w)", r"<i>\1</i>", escaped)
+    return escaped
+
+
 def telegram_api_call(method: str, payload: dict | None = None, timeout: int = 15) -> dict | None:
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
@@ -880,14 +1245,14 @@ def telegram_api_call(method: str, payload: dict | None = None, timeout: int = 1
 def telegram_send_message(chat_id, text: str, reply_markup: dict | None = None):
     payload = {
         "chat_id": chat_id,
-        "text": text,
-        "parse_mode": "Markdown",
+        "text": _to_telegram_html(text),
+        "parse_mode": "HTML",
     }
     if reply_markup:
         payload["reply_markup"] = reply_markup
     res = telegram_api_call("sendMessage", payload)
-    # Fallback sem Markdown caso algum caractere especial cause erro de parse do Telegram
     if res is None:
+        payload["text"] = text
         payload.pop("parse_mode", None)
         telegram_api_call("sendMessage", payload)
 
@@ -920,15 +1285,39 @@ def _build_expense_inline_keyboard(action: dict | None) -> dict | None:
     return {
         "inline_keyboard": [
             [
-                {"text": "🗑️ Desfazer", "callback_data": f"undo|{m_id}|{e_id}|{s_id}"},
-                {"text": "📊 Resumo do Mês", "callback_data": "summary"},
+                {"text": "Desfazer", "callback_data": f"undo|{m_id}|{e_id}|{s_id}"},
+                {"text": "Resumo do Mês", "callback_data": "summary"},
             ]
         ]
     }
 
 
+def _build_extrato_period_keyboard() -> dict:
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "7 dias", "callback_data": "extrato|7"},
+                {"text": "15 dias", "callback_data": "extrato|15"},
+            ],
+            [
+                {"text": "20 dias", "callback_data": "extrato|20"},
+                {"text": "30 dias", "callback_data": "extrato|30"},
+            ],
+        ]
+    }
+
+
+def _inline_keyboard_for_result(res: dict) -> dict | None:
+    intent = res.get("intent")
+    if intent == "expense_committed":
+        return _build_expense_inline_keyboard(res.get("action"))
+    if intent == "ask_extrato_period":
+        return _build_extrato_period_keyboard()
+    return None
+
+
 def handle_telegram_update(update: dict):
-    """Processa qualquer atualização recebida do Telegram (Webhook ou Long Polling)."""
+    """Processa atualizações recebidas do Telegram (Webhook ou Long Polling) em privado ou grupos."""
     if not isinstance(update, dict):
         return
 
@@ -939,7 +1328,8 @@ def handle_telegram_update(update: dict):
         cb_data = cb.get("data", "")
         msg_obj = cb.get("message", {})
         chat_id = msg_obj.get("chat", {}).get("id")
-        user = resolve_user_by_telegram(chat_id)
+        from_id = cb.get("from", {}).get("id")
+        user = resolve_user_by_telegram(chat_id, from_user_id=from_id)
         if not user:
             telegram_api_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Conta não vinculada."})
             return
@@ -951,12 +1341,22 @@ def handle_telegram_update(update: dict):
             s_id = parts[3] if len(parts) > 3 else ""
             data = _storage["load_data"](user["id"])
             ok, msg_txt = undo_last_zeca_action(data, user["id"], month_id=m_id, exp_id=e_id, sub_id=s_id)
-            telegram_api_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Desfeito!" if ok else "Aviso"})
+            telegram_api_call("answerCallbackQuery", {"callback_query_id": cb_id, "text": "Desfeito" if ok else "Aviso"})
             telegram_send_message(chat_id, msg_txt)
             return
 
+        if cb_data.startswith("extrato|"):
+            try:
+                days = int(cb_data.split("|")[1])
+            except Exception:
+                days = 30
+            data = _storage["load_data"](user["id"])
+            telegram_api_call("answerCallbackQuery", {"callback_query_id": cb_id})
+            telegram_send_message(chat_id, build_statement_text(data, days=days))
+            return
+
         if cb_data == "summary":
-            res = process_zeca_message(user["id"], "/resumo", channel="telegram")
+            res = process_zeca_message(user["id"], "/resumo", channel="telegram", sender_name=user.get("name"))
             telegram_api_call("answerCallbackQuery", {"callback_query_id": cb_id})
             telegram_send_message(chat_id, res.get("reply", ""))
             return
@@ -974,52 +1374,58 @@ def handle_telegram_update(update: dict):
     if not chat_id:
         return
 
+    is_group = chat.get("type") in ("group", "supergroup")
     from_user = msg.get("from", {})
+    from_user_id = from_user.get("id")
     username = from_user.get("username", "")
-    first_name = from_user.get("first_name", "") or "Amigo"
+    first_name = from_user.get("first_name", "") or "Usuário"
     text = (msg.get("text") or msg.get("caption") or "").strip()
 
     # Comando de vínculo: /start <codigo>
-    if text.startswith("/start"):
-        parts = text.split(maxsplit=1)
+    clean_cmd = re.sub(r"^(/start)@\S+", r"\1", text)
+    if clean_cmd.startswith("/start"):
+        parts = clean_cmd.split(maxsplit=1)
         if len(parts) == 2 and parts[1].strip():
-            ok, result = link_telegram_account(chat_id, username, first_name, parts[1].strip())
+            ok, result = link_telegram_account(
+                chat_id, username, first_name, parts[1].strip(), is_group=is_group, from_user_id=from_user_id
+            )
             if ok:
                 linked_name = result.get("name", first_name)
-                telegram_send_message(
-                    chat_id,
-                    f"🎉 *Conta vinculada com sucesso, {linked_name.split()[0]}!*\n\n"
-                    f"Agora tudo o que você mandar por aqui — *texto, áudio ou foto de comprovante/boleto* — vai direto pro seu painel no *Organize Aí*! 🚀\n\n"
-                    f"{build_help_reply()}",
-                )
+                scope_note = "Grupo vinculado com sucesso" if is_group else f"Conta vinculada com sucesso, {linked_name.split()[0]}"
+                telegram_send_message(chat_id, f"*{scope_note}.*\n\n{build_help_reply()}")
             else:
-                telegram_send_message(chat_id, f"⚠️ {result}")
+                telegram_send_message(chat_id, f"{result}")
             return
 
-        existing_user = resolve_user_by_telegram(chat_id)
+        existing_user = resolve_user_by_telegram(chat_id, from_user_id=from_user_id)
         if existing_user:
             telegram_send_message(chat_id, build_help_reply())
         else:
             telegram_send_message(
                 chat_id,
-                f"👋 *Olá, {first_name}! Eu sou o Zeca do Organize Aí!* 🤖\n\n"
-                "Para eu saber em qual caderno lançar suas contas, clique em *\"🤖 Fale com o Zeca → Conectar Telegram\"* dentro do site `apporganizeai.com.br` e use o link exclusivo de lá!",
+                f"Olá, {first_name}. Sou o Zeca do Organize Aí.\n\n"
+                "Para vincular sua conta, acesse apporganizeai.com.br, clique em \"Fale com o Zeca\" e depois em \"Conectar Telegram\".",
             )
         return
 
-    # Resolve usuário dono do chat
-    user = resolve_user_by_telegram(chat_id)
+    # Resolve usuário dono do chat (em grupo, prioriza quem enviou a mensagem para identificar o caderno correto)
+    sender_user = resolve_user_by_telegram(None, from_user_id=from_user_id)
+    user = sender_user or resolve_user_by_telegram(chat_id, from_user_id=from_user_id)
+
     if not user:
-        telegram_send_message(
-            chat_id,
-            "🔒 *Sua conta do Organize Aí ainda não está vinculada a este Telegram.*\n\n"
-            "Acesse `apporganizeai.com.br`, clique em *\"🤖 Fale com o Zeca\"* e clique no botão *\"Conectar Telegram\"* para vincular em 2 segundos!",
-        )
+        if not is_group:
+            telegram_send_message(
+                chat_id,
+                "Sua conta do Organize Aí ainda não está vinculada a este Telegram.\n\n"
+                "Acesse apporganizeai.com.br, clique em \"Fale com o Zeca\" e depois em \"Conectar Telegram\".",
+            )
         return
 
-    if text.lower().strip() == "/desvincular":
+    effective_sender_name = (sender_user.get("name") if sender_user else None) or first_name or user.get("name")
+
+    if text.lower().strip() in ("/desvincular", f"/desvincular@{get_telegram_bot_username().lower()}"):
         unlink_telegram_account(user["id"])
-        telegram_send_message(chat_id, "✅ Telegram desvinculado com sucesso. Quando quiser voltar, gere um novo link no painel!")
+        telegram_send_message(chat_id, "Telegram desvinculado com sucesso. Gere um novo link no painel quando quiser reconectar.")
         return
 
     # 2A. Áudio / Nota de Voz
@@ -1029,7 +1435,7 @@ def handle_telegram_update(update: dict):
         telegram_api_call("sendChatAction", {"chat_id": chat_id, "action": "typing"})
         audio_bytes = telegram_download_file(file_id)
         if not audio_bytes:
-            telegram_send_message(chat_id, "⚠️ Não consegui baixar o seu áudio. Tente enviar novamente!")
+            telegram_send_message(chat_id, "Não consegui baixar o seu áudio. Tente enviar novamente.")
             return
 
         temp_ogg = os.path.join("/tmp", f"tg_voice_{chat_id}_{int(time.time()*1000)}.ogg")
@@ -1050,13 +1456,12 @@ def handle_telegram_update(update: dict):
                     pass
 
         if not transcribed:
-            telegram_send_message(chat_id, "🎤 Não consegui entender o áudio com clareza. Pode falar um pouco mais perto ou mandar em texto?")
+            telegram_send_message(chat_id, "Não consegui entender o áudio com clareza. Tente novamente ou envie em texto.")
             return
 
-        res = process_zeca_message(user["id"], transcribed, channel="telegram", sender_name=user.get("name"))
-        reply_txt = f"🎤 _\"{transcribed}\"_\n\n" + (res.get("reply") or "")
-        kb = _build_expense_inline_keyboard(res.get("action")) if res.get("intent") == "expense_committed" else None
-        telegram_send_message(chat_id, reply_txt, reply_markup=kb)
+        res = process_zeca_message(user["id"], transcribed, channel="telegram", sender_name=effective_sender_name)
+        reply_txt = f"Áudio: \"{transcribed}\"\n\n" + (res.get("reply") or "")
+        telegram_send_message(chat_id, reply_txt, reply_markup=_inline_keyboard_for_result(res))
         return
 
     # 2B. Foto de cupom fiscal, comprovante Pix ou boleto
@@ -1067,12 +1472,12 @@ def handle_telegram_update(update: dict):
         telegram_api_call("sendChatAction", {"chat_id": chat_id, "action": "typing"})
         img_bytes = telegram_download_file(file_id)
         if not img_bytes:
-            telegram_send_message(chat_id, "⚠️ Não consegui baixar a foto. Pode reenviar?")
+            telegram_send_message(chat_id, "Não consegui baixar a foto. Pode reenviar?")
             return
 
         data = _storage["load_data"](user["id"])
         cadernos = data.get("cadernos", [])
-        default_person = cadernos[0].get("name", user.get("name", "Casa").split()[0]) if cadernos else "Casa"
+        _, default_person = resolve_sender_caderno(cadernos, effective_sender_name, explicit_caderno=False)
 
         vision_res = analyze_financial_image(
             img_bytes,
@@ -1087,30 +1492,31 @@ def handle_telegram_update(update: dict):
                 user["id"],
                 text=text,
                 channel="telegram",
-                sender_name=user.get("name"),
+                sender_name=effective_sender_name,
                 parsed_override=parsed,
             )
-            kb = _build_expense_inline_keyboard(res.get("action")) if res.get("intent") == "expense_committed" else None
-            telegram_send_message(chat_id, res.get("reply", "✅ Lançado pela foto!"), reply_markup=kb)
+            telegram_send_message(chat_id, res.get("reply", "Lançado pela foto."), reply_markup=_inline_keyboard_for_result(res))
         else:
             if vision_res.get("needsGeminiKey"):
                 telegram_send_message(
                     chat_id,
-                    "📸 *Recebi sua foto!* Para leitura automática sem legenda, o servidor precisa da `GEMINI_API_KEY` gratuita ativa.\n\n"
-                    "💡 *Dica imediata:* Mande a foto com uma legenda curta como _\"68,90 farmácia no crédito\"_ que eu lanço na hora!",
+                    "Recebi sua foto. Para leitura automática sem legenda, é necessário ativar a chave gratuita GEMINI_API_KEY no servidor.\n\n"
+                    "Você também pode reenviar a foto com uma legenda curta, como: \"68,90 farmácia no crédito\".",
                 )
             else:
                 telegram_send_message(
                     chat_id,
-                    "📸 Não consegui ler o valor com clareza nessa imagem. Mande novamente com uma legenda rápida, tipo: _\"45,90 mercado no pix\"_.",
+                    "Não consegui identificar o valor nessa imagem. Reenvie com uma legenda rápida, por exemplo: \"45,90 mercado no pix\".",
                 )
         return
 
     # 2C. Texto normal
     if text:
-        res = process_zeca_message(user["id"], text, channel="telegram", sender_name=user.get("name"))
-        kb = _build_expense_inline_keyboard(res.get("action")) if res.get("intent") == "expense_committed" else None
-        telegram_send_message(chat_id, res.get("reply") or build_help_reply(), reply_markup=kb)
+        res = process_zeca_message(user["id"], text, channel="telegram", sender_name=effective_sender_name)
+        if res.get("intent") == "not_understood" and is_group:
+            # Em grupos, ignora conversa aleatória do casal que não tenha valor ou comando financeiro
+            return
+        telegram_send_message(chat_id, res.get("reply") or build_help_reply(), reply_markup=_inline_keyboard_for_result(res))
 
 
 def _telegram_polling_loop():
@@ -1118,6 +1524,17 @@ def _telegram_polling_loop():
     if not token:
         return
     uname = get_telegram_bot_username(force_refresh=True)
+    # Atualiza menu de comandos do Telegram incluindo /extrato e /saldo
+    telegram_api_call("setMyCommands", {
+        "commands": [
+            {"command": "resumo", "description": "Ver resumo completo do mês e projeção"},
+            {"command": "fatura", "description": "Ver total das faturas de cartão"},
+            {"command": "extrato", "description": "Extrato de entradas e saídas (7, 15, 20 ou 30 dias)"},
+            {"command": "saldo", "description": "Saldo em conta + valores guardados nas caixinhas"},
+            {"command": "desfazer", "description": "Apagar o último lançamento feito"},
+            {"command": "ajuda", "description": "Ver exemplos de comandos"},
+        ]
+    })
     print(f"🤖 [Telegram] Long-polling ativo para @{uname or 'bot'}!", flush=True)
     offset = 0
     while True:

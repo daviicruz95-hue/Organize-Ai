@@ -49,27 +49,37 @@ class WhatsAppFinancialBot:
         # 1. Detect person / target caderno dynamically
         person = default_person or "Casa"
         matched_caderno_id = None
+        explicit_caderno = False
 
         if available_cadernos and isinstance(available_cadernos, list):
             for cad in available_cadernos:
                 c_name = (cad.get("name") or "").strip()
-                if c_name and len(c_name) >= 2 and c_name.lower() in text_lower:
+                c_short = re.sub(r'\b(caderno|de|do|da)\b', '', c_name, flags=re.IGNORECASE).strip()
+                if c_name and len(c_name) >= 2 and re.search(rf'\b{re.escape(c_name.lower())}\b', text_lower):
                     person = c_name
                     matched_caderno_id = cad.get("id")
+                    explicit_caderno = True
+                    break
+                if c_short and len(c_short) >= 2 and re.search(rf'\b{re.escape(c_short.lower())}\b', text_lower):
+                    person = c_name
+                    matched_caderno_id = cad.get("id")
+                    explicit_caderno = True
                     break
 
         if not matched_caderno_id:
-            if any(k in text_lower for k in ["nat", "nati", "nathalie", "esposa", "mulher"]):
+            if re.search(r'\b(nat|nati|nath|nathalie|esposa|mulher)\b', text_lower):
                 person = "Nathalie"
-            elif any(k in text_lower for k in ["davi", "meu"]):
-                person = default_person if (default_person and "nat" not in default_person.lower()) else "Davi"
+                explicit_caderno = True
+            elif re.search(r'\b(davi|marido)\b', text_lower):
+                person = "Davi"
+                explicit_caderno = True
             elif sender_name:
                 if "nat" in sender_name.lower():
-                    person = "Nathalie"
+                    person = default_person if (default_person and "nat" in default_person.lower()) else "Nathalie"
                 elif "davi" in sender_name.lower():
-                    person = "Davi"
+                    person = default_person if (default_person and "davi" in default_person.lower()) else "Davi"
                 else:
-                    person = sender_name.split()[0]
+                    person = default_person or sender_name.split()[0]
 
         # 2. Extract numeric amount
         amount = 0.0
@@ -133,15 +143,24 @@ class WhatsAppFinancialBot:
 
         # 4. Detect Installments (e.g. "em 3x", "3 parcelas", "2x")
         total_installments = 1
-        inst_match = re.search(r'\b(?:em\s+)?(\d{1,2})\s*x\b|\b(?:em\s+)?(\d{1,2})\s+parcelas?\b', text_lower)
+        is_explicit_per_inst = bool(re.search(r'\b\d{1,2}\s*(?:x|vezes|parcelas?)\s+de\s+|\bparcelas?\s+de\s+', text_lower))
+        inst_match = re.search(r'\b(?:em\s+)?(\d{1,2})\s*x\b|\b(?:em\s+)?(\d{1,2})\s+parcelas?\b|\b(?:em\s+)?(\d{1,2})\s+vezes\b', text_lower)
         if inst_match:
             try:
-                g = inst_match.group(1) or inst_match.group(2)
+                g = inst_match.group(1) or inst_match.group(2) or inst_match.group(3)
                 if g and int(g) > 1:
-                    total_installments = int(g)
+                    total_installments = min(48, int(g))
                     pay_type = "card" # Installments imply credit card
             except Exception:
                 pass
+
+        # Se informou valor total (ex: "notebook 4000 em 4x") em vez de "4x de 100", divide pela qtd de parcelas
+        total_purchase_amount = amount
+        if total_installments > 1 and not is_explicit_per_inst and amount > 0:
+            total_purchase_amount = round(amount, 2)
+            amount = round(amount / total_installments, 2)
+        elif total_installments > 1 and amount > 0:
+            total_purchase_amount = round(amount * total_installments, 2)
 
         # 5. Detect Target Month / Invoice Month
         # If user specifies: "para a fatura de dezembro", "fatura de dezembro", "para dezembro", "mês que vem", etc.
@@ -238,10 +257,12 @@ class WhatsAppFinancialBot:
             "valid": amount > 0.0,
             "description": cleaned,
             "amount": round(amount, 2),
+            "totalPurchaseAmount": round(total_purchase_amount, 2),
             "category": category,
             "type": pay_type,
             "person": person,
             "cadernoId": matched_caderno_id,
+            "explicitCaderno": explicit_caderno,
             "status": "paid" if pay_type in ["pix", "debit", "variable"] else "pending",
             "dueDate": datetime.now().strftime("%d/%m"),
             "target_month_id": target_month_id,
@@ -268,70 +289,71 @@ class WhatsAppFinancialBot:
                 return str(val)
 
         amt_str = fmt_brl(parsed['amount'])
+        due_txt = parsed.get("dueDate") or datetime.now().strftime("%d/%m")
 
         if parsed["type"] == "pix":
-            type_icon = "⚡ PIX (No Caderno)"
-            status_text = f"Pago no ato ({parsed['dueDate']})"
-            reply = (
-                f"✅ *Lançado com sucesso no Organize Aí!*\n\n"
-                f"👤 *Caderno:* {person_name}\n"
-                f"📝 *Item:* {parsed['description']}\n"
-                f"💰 *Valor:* R$ {amt_str}\n"
-                f"🏷️ *Forma:* {type_icon}\n"
-                f"📁 *Categoria:* {parsed['category']}\n"
-                f"📅 *Status:* {status_text}"
-            )
+            lines = [
+                "*Lançado no Organize Aí*",
+                "",
+                f"• *Caderno:* {person_name}",
+                f"• *Item:* {parsed['description']}",
+                f"• *Valor:* R$ {amt_str}",
+                f"• *Forma:* PIX (Pago em {due_txt})",
+                f"• *Categoria:* {parsed['category']}",
+            ]
             if current_balance is not None:
-                reply += f"\n🏦 *Saldo em Conta:* R$ {fmt_brl(current_balance)}"
-            return reply
+                lines.append(f"• *Saldo em conta:* R$ {fmt_brl(current_balance)}")
+            return "\n".join(lines)
         elif parsed["type"] == "debit":
-            type_icon = "💳 Débito (No Caderno)"
-            status_text = f"Pago no ato ({parsed['dueDate']})"
-            reply = (
-                f"✅ *Lançado com sucesso no Organize Aí!*\n\n"
-                f"👤 *Caderno:* {person_name}\n"
-                f"📝 *Item:* {parsed['description']}\n"
-                f"💰 *Valor:* R$ {amt_str}\n"
-                f"🏷️ *Forma:* {type_icon}\n"
-                f"📁 *Categoria:* {parsed['category']}\n"
-                f"📅 *Status:* {status_text}"
-            )
+            lines = [
+                "*Lançado no Organize Aí*",
+                "",
+                f"• *Caderno:* {person_name}",
+                f"• *Item:* {parsed['description']}",
+                f"• *Valor:* R$ {amt_str}",
+                f"• *Forma:* Débito (Pago em {due_txt})",
+                f"• *Categoria:* {parsed['category']}",
+            ]
             if current_balance is not None:
-                reply += f"\n🏦 *Saldo em Conta:* R$ {fmt_brl(current_balance)}"
-            return reply
+                lines.append(f"• *Saldo em conta:* R$ {fmt_brl(current_balance)}")
+            return "\n".join(lines)
         elif parsed["type"] == "fixed":
-            type_icon = "📌 Conta Fixa (No Caderno)"
-            status_text = f"A vencer ({parsed['dueDate']})"
-            reply = (
-                f"✅ *Lançado com sucesso no Organize Aí!*\n\n"
-                f"👤 *Caderno:* {person_name}\n"
-                f"📝 *Item:* {parsed['description']}\n"
-                f"💰 *Valor:* R$ {amt_str}\n"
-                f"🏷️ *Forma:* {type_icon}\n"
-                f"📁 *Categoria:* {parsed['category']}\n"
-                f"📅 *Status:* {status_text}"
-            )
+            lines = [
+                "*Lançado no Organize Aí*",
+                "",
+                f"• *Caderno:* {person_name}",
+                f"• *Item:* {parsed['description']}",
+                f"• *Valor:* R$ {amt_str}",
+                f"• *Forma:* Conta Fixa / Boleto (Venc. {due_txt})",
+                f"• *Categoria:* {parsed['category']}",
+            ]
             if current_balance is not None:
-                reply += f"\n🏦 *Saldo em Conta Atual:* R$ {fmt_brl(current_balance)}"
-            return reply
+                lines.append(f"• *Saldo em conta:* R$ {fmt_brl(current_balance)}")
+            return "\n".join(lines)
         else:
-            # Credit Card purchase
             inv_name = parsed.get("target_month_name") or active_month_name
-            inv_year = parsed.get("target_year") or 2026
+            inv_year = parsed.get("target_year") or datetime.now().year
             inv_label = f"{inv_name}/{inv_year}"
+            total_inst = int(parsed.get("totalInstallments", 1) or 1)
             inst_label = parsed.get("installments", "À vista")
 
-            reply = (
-                f"✅ *Lançado com sucesso no Organize Aí!*\n\n"
-                f"👤 *Caderno:* {person_name}\n"
-                f"📝 *Item:* {parsed['description']}\n"
-                f"💰 *Valor:* R$ {amt_str}\n"
-                f"🏷️ *Forma:* 💳 Cartão de Crédito\n"
-                f"📅 *Fatura:* {inv_label}\n"
-                f"📁 *Categoria:* {parsed['category']}\n"
-                f"📊 *Parcelamento:* {inst_label}"
-            )
-            return reply
+            lines = [
+                "*Lançado no Organize Aí*",
+                "",
+                f"• *Caderno:* {person_name}",
+                f"• *Item:* {parsed['description']}",
+            ]
+            if total_inst > 1:
+                tot_buy = fmt_brl(parsed.get("totalPurchaseAmount") or (float(parsed["amount"]) * total_inst))
+                lines.append(f"• *Valor da parcela:* R$ {amt_str} ({total_inst}x — total R$ {tot_buy})")
+                lines.append(f"• *Fatura inicial:* {inv_label} (parcelas futuras lançadas automaticamente)")
+            else:
+                lines.append(f"• *Valor:* R$ {amt_str}")
+                lines.append(f"• *Fatura:* {inv_label}")
+            lines.append("• *Forma:* Cartão de Crédito")
+            lines.append(f"• *Categoria:* {parsed['category']}")
+            lines.append(f"• *Parcelamento:* {inst_label}")
+            return "\n".join(lines)
 
 if __name__ == "__main__":
     bot = WhatsAppFinancialBot()
