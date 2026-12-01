@@ -1041,22 +1041,32 @@ def build_welcome_intro(name: str = "amigo", linked: bool = True, is_group: bool
     first = (name or "amigo").strip().split()[0]
     if is_group:
         return (
-            "*Olá. Eu sou o Zeca, assistente financeiro do Organize Aí.*\n\n"
-            "Eu ajudo vocês a registrarem e acompanharem as contas da casa sem planilhas nem esforço. "
-            "Tudo o que cada um enviar por aqui — em texto, áudio ou foto — vai direto para o caderno correspondente no painel.\n\n"
-            "Grupo conectado. Toquem em *Começar* abaixo para ver como usar e os comandos disponíveis."
+            "Fala pessoal, tudo bom?\n"
+            "Eu sou o Zeca, assistente financeiro do Organize Aí.\n\n"
+            "Minha função aqui é tornar a vida financeira de vocês mais fácil.\n"
+            "Sei que planilhas, anotações e bloco de notas, pro dia a dia, não funcionam. "
+            "Para as coisas grandes até pode funcionar, mas aquelas compras pós-almoço, um docinho, aquele refri ou cafezinho sempre caem no esquecimento. E é para isso que eu tô aqui, para ajudar vocês nisso.\n\n"
+            "Basta mandar um áudio, uma foto ou um texto que eu atualizo tudo no caderno de quem enviou.\n\n"
+            "O grupo já está conectado e pronto para uso.\n"
+            "Toquem em *Começar* que eu vou mostrar melhor como fazer cada coisa."
         )
     if linked:
         return (
-            f"*Olá, {first}. Eu sou o Zeca, seu assistente financeiro do Organize Aí.*\n\n"
-            "Eu existo para tirar o peso de planilhas e anotações do seu dia a dia. "
-            "Sempre que você fizer um gasto, uma compra parcelada ou receber um valor, basta me avisar por aqui — em texto, áudio ou foto de comprovante — que eu registro tudo automaticamente no seu caderno, faturas e saldo em conta.\n\n"
-            "Sua conta já está conectada e pronta para uso. Toque em *Começar* abaixo para ver os exemplos e atalhos."
+            f"Fala {first}, tudo bom?\n"
+            "Eu sou o Zeca, seu assistente financeiro do Organize Aí.\n\n"
+            "Minha função aqui é tornar sua vida financeira mais fácil.\n"
+            "Sei que planilhas, anotações e bloco de notas, pro dia a dia, não funcionam.\n"
+            "Para as coisas grandes até pode funcionar, mas para aquelas compras pós-almoço, um docinho, aquele refri ou cafezinho sempre cai no esquecimento. E é para isso que eu tô aqui, para te ajudar nisso.\n\n"
+            "Basta mandar um áudio, uma foto ou um texto que eu atualizo tudo pra você.\n\n"
+            "Sua conta já está conectada e pronta para uso.\n"
+            "Toque em *Começar* que eu vou te mostrar melhor como fazer cada coisa."
         )
     return (
-        f"*Olá, {first}. Eu sou o Zeca, seu assistente financeiro do Organize Aí.*\n\n"
-        "Eu registro seus gastos por texto, áudio ou foto de comprovante e atualizo seus cadernos, faturas de cartão e caixinhas em tempo real.\n\n"
-        "Para vincular sua conta antes de começar, acesse apporganizeai.com.br, abra \"Fale com o Zeca\" e clique em \"Conectar Telegram\"."
+        f"Fala {first}, tudo bom?\n"
+        "Eu sou o Zeca, seu assistente financeiro do Organize Aí.\n\n"
+        "Minha função aqui é tornar sua vida financeira mais fácil.\n"
+        "Sei que planilhas, anotações e bloco de notas, pro dia a dia, não funcionam, especialmente para aquelas compras pós-almoço, um docinho, um refri ou cafezinho que sempre caem no esquecimento. Basta mandar um áudio, uma foto ou um texto que eu atualizo tudo pra você.\n\n"
+        "Para conectar sua conta antes de usar, acesse apporganizeai.com.br, toque em \"Fale com o Zeca\" e clique em \"Conectar Telegram\"."
     )
 
 
